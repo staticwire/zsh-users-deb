@@ -136,6 +136,8 @@ jobs:
             dockerfile: image/bookworm.Dockerfile
           - name: trixie
             dockerfile: image/Dockerfile
+          - name: forky
+            dockerfile: image/forky.Dockerfile
           - name: sid
             dockerfile: image/sid.Dockerfile
 

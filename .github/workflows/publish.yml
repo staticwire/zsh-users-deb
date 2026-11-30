@@ -59,7 +59,7 @@ jobs:
           echo "Index age: $age seconds, stale: $stale"
           echo "stale=$stale" >>"$GITHUB_OUTPUT"
 
-      # Contents of three releases are large, so only the runs that sign the index again read them
+      # Contents of four releases are large, so only the runs that sign the index again read them
       - name: List the files of Debian packages
         if: steps.age.outputs.stale == 'true'
         run: |
@@ -206,6 +206,8 @@ jobs:
             dockerfile: image/bookworm.Dockerfile
           - name: trixie
             dockerfile: image/Dockerfile
+          - name: forky
+            dockerfile: image/forky.Dockerfile
           - name: sid
             dockerfile: image/sid.Dockerfile
 
@@ -262,6 +264,8 @@ jobs:
             dockerfile: image/bookworm.Dockerfile
           - name: trixie
             dockerfile: image/Dockerfile
+          - name: forky
+            dockerfile: image/forky.Dockerfile
           - name: sid
             dockerfile: image/sid.Dockerfile
 
