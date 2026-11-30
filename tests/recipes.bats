@@ -4,12 +4,18 @@ packages() {
   find packages -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort
 }
 
-@test "every recipe has upstream, control and install.sh" {
+@test "every recipe has control, install.sh and an upstream or native file" {
   for p in $(packages); do
-    [ -f "packages/$p/upstream" ]
     [ -f "packages/$p/control" ]
     [ -f "packages/$p/install.sh" ]
-    grep -qxE 'zsh-users/[a-z-]+' "packages/$p/upstream"
+    if [ -f "packages/$p/native" ]; then
+      [ ! -e "packages/$p/upstream" ]
+      for path in $(cat "packages/$p/native"); do
+        [ -e "$path" ]
+      done
+    else
+      grep -qxE 'zsh-users/[a-z-]+' "packages/$p/upstream"
+    fi
   done
 }
 

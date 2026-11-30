@@ -52,8 +52,12 @@ copyright_dep5() {
     echo "Upstream-Name: ${UPSTREAM#*/}"
     echo "Upstream-Contact: https://github.com/$UPSTREAM/issues"
     echo "Source: https://github.com/$UPSTREAM"
-    echo "Comment: Unofficial build of commit $COMMIT"
-    echo " from https://github.com/staticwire/zsh-users-deb"
+    if [[ $UPSTREAM == staticwire/zsh-users-deb ]]; then
+      echo "Comment: Built from commit $COMMIT"
+    else
+      echo "Comment: Unofficial build of commit $COMMIT"
+      echo " from https://github.com/staticwire/zsh-users-deb"
+    fi
     if [[ -n $comment ]]; then
       echo ' .'
       printf '%s\n' "$comment" | fold -s -w 72 | sed -e 's/[[:space:]]*$//' -e 's/^/ /'

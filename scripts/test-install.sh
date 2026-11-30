@@ -7,7 +7,9 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 debs=$(realpath "$1")
 export DEBIAN_FRONTEND=noninteractive
 work=$(mktemp -d)
-ours=(zsh-completions zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-antigen)
+ours=(zsh-completions zsh-autosuggestions zsh-syntax-highlighting zsh-history-substring-search zsh-antigen
+  zsh-users-deb-archive-keyring)
+keyring=/usr/share/keyrings/zsh-users-deb-archive-keyring.pgp
 
 step() { printf '\n== %s\n' "$*"; }
 fail() {
@@ -49,6 +51,9 @@ done
 if [[ -e /usr/share/zsh/site-functions/_afew ]]; then
   fail "the file of the OBS package is still there"
 fi
+if [[ ! -s $keyring ]]; then
+  fail "$keyring is missing"
+fi
 
 step "Load in zsh"
 useradd --create-home tester
@@ -56,10 +61,10 @@ runuser -u tester -- zsh -f "$root/tests/load.zsh"
 
 step "Purge"
 apt-get purge -qq -y "${ours[@]}" >/dev/null
-for dir in /usr/share/zsh-autosuggestions /usr/share/zsh-syntax-highlighting \
-  /usr/share/zsh-history-substring-search /usr/share/zsh-antigen; do
-  if [[ -e $dir ]]; then
-    fail "$dir is still there after purge"
+for path in /usr/share/zsh-autosuggestions /usr/share/zsh-syntax-highlighting \
+  /usr/share/zsh-history-substring-search /usr/share/zsh-antigen "$keyring"; do
+  if [[ -e $path ]]; then
+    fail "$path is still there after purge"
   fi
 done
 echo ok

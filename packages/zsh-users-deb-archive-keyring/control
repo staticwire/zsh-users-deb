@@ -1,0 +1,12 @@
+Package: zsh-users-deb-archive-keyring
+Architecture: all
+Maintainer: staticwire <staticwire@riseup.net>
+Section: misc
+Priority: optional
+Homepage: https://github.com/staticwire/zsh-users-deb
+Description: OpenPGP key of the zsh-users-deb apt repository
+ Key that signs the apt repository at
+ https://staticwire.github.io/zsh-users-deb/, installed as
+ /usr/share/keyrings/zsh-users-deb-archive-keyring.pgp for the Signed-By
+ field of its sources entry. New versions of this package bring new and
+ revoked keys through apt.
