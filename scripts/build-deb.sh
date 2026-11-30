@@ -48,6 +48,11 @@ maintainer=$(sed -n 's/^Maintainer: //p' "$recipe/control")
   # shellcheck source=/dev/null
   . "$recipe/install.sh"
 )
+# Upstream build steps can leave processes that write into the tree; as PID 1 of the
+# build container, this shell kills them before the package is assembled.
+if (($$ == 1)); then
+  kill -KILL -1 2>/dev/null || true
+fi
 
 if [[ ! -f $doc/copyright ]]; then
   echo "build-deb.sh: $pkg has no copyright file" >&2

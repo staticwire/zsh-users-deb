@@ -18,6 +18,7 @@ packages_tsv "$work/Packages" >"$work/published.tsv"
 : >"$work/new.tsv"
 
 for deb in "$debs"/*.deb; do
+  check_control "$deb"
   pkg=$(dpkg-deb --field "$deb" Package)
   version=$(dpkg-deb --field "$deb" Version)
   name=${pkg}_${version}_all.deb

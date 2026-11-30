@@ -62,6 +62,17 @@ packages_tsv() {
     }' "$1"
 }
 
+# check_control <deb>
+# Fails unless the control part of <deb> holds only control and md5sums, so no maintainer scripts.
+check_control() {
+  local members
+  members=$(dpkg-deb --ctrl-tarfile "$1" | tar -t | LC_ALL=C sort | tr '\n' ' ')
+  if [[ $members != "./ ./control ./md5sums " ]]; then
+    echo "archive.sh: $1 has the control members $members" >&2
+    return 1
+  fi
+}
+
 # newest <version>...
 # Prints the highest of the versions in the order of dpkg.
 newest() {
