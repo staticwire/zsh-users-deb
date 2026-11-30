@@ -1,11 +1,14 @@
 # zsh-users-deb
 
+<!-- Glyph of the OpenSSF badge: assets/openssf-glyph.svg, shield-check-16 of Octicons (https://github.com/primer/octicons), MIT License in assets/octicons-LICENSE -->
 <p>
   <a href="https://github.com/staticwire/zsh-users-deb/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/staticwire/zsh-users-deb/actions/workflows/ci.yml/badge.svg"></a>
   <a href="https://github.com/staticwire/zsh-users-deb/actions/workflows/publish.yml"><img alt="Publish" src="https://github.com/staticwire/zsh-users-deb/actions/workflows/publish.yml/badge.svg"></a>
   <a href="#verify"><img alt="SLSA level 3" src="https://slsa.dev/images/gh-badge-level3.svg"></a>
-  <a href="#install"><img alt="Debian bookworm, trixie, forky and sid" src="https://img.shields.io/badge/Debian-bookworm%20%7C%20trixie%20%7C%20forky%20%7C%20sid-ce0058?logo=debian&amp;logoColor=white"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-teal?logo=opensourceinitiative&amp;logoColor=white"></a>
+  <br>
+  <a href="https://www.bestpractices.dev/projects/17330"><img alt="OpenSSF Best Practices" src="https://img.shields.io/cii/level/17330?label=OpenSSF&amp;logo=data:image/svg%2bxml;base64,PHN2ZyBmaWxsPSIjZmZmZmZmIiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIxNiIgaGVpZ2h0PSIxNiIgdmlld0JveD0iMCAwIDE2IDE2Ij48cGF0aCBkPSJtOC41MzMuMTMzIDUuMjUgMS42OEExLjc1IDEuNzUgMCAwIDEgMTUgMy40OFY3YzAgMS41NjYtLjMyIDMuMTgyLTEuMzAzIDQuNjgyLS45ODMgMS40OTgtMi41ODUgMi44MTMtNS4wMzIgMy44NTVhMS42OTcgMS42OTcgMCAwIDEtMS4zMyAwYy0yLjQ0Ny0xLjA0Mi00LjA0OS0yLjM1Ny01LjAzMi0zLjg1NUMxLjMyIDEwLjE4MiAxIDguNTY2IDEgN1YzLjQ4YTEuNzUgMS43NSAwIDAgMSAxLjIxNy0xLjY2N2w1LjI1LTEuNjhhMS43NDggMS43NDggMCAwIDEgMS4wNjYgMFptLS42MSAxLjQyOS4wMDEuMDAxLTUuMjUgMS42OGEuMjUxLjI1MSAwIDAgMC0uMTc0LjIzN1Y3YzAgMS4zNi4yNzUgMi42NjYgMS4wNTcgMy44NTkuNzg0IDEuMTk0IDIuMTIxIDIuMzQyIDQuMzY2IDMuMjk4YS4xOTYuMTk2IDAgMCAwIC4xNTQgMGMyLjI0NS0uOTU3IDMuNTgyLTIuMTAzIDQuMzY2LTMuMjk3QzEzLjIyNSA5LjY2NiAxMy41IDguMzU4IDEzLjUgN1YzLjQ4YS4yNS4yNSAwIDAgMC0uMTc0LS4yMzhsLTUuMjUtMS42OGEuMjUuMjUgMCAwIDAtLjE1MyAwWk0xMS4yOCA2LjI4bC0zLjUgMy41YS43NS43NSAwIDAgMS0xLjA2IDBsLTEuNS0xLjVhLjc0OS43NDkgMCAwIDEgLjMyNi0xLjI3NS43NDkuNzQ5IDAgMCAxIC43MzQuMjE1bC45Ny45NyAyLjk3LTIuOTdhLjc1MS43NTEgMCAwIDEgMS4wNDIuMDE4Ljc1MS43NTEgMCAwIDEgLjAxOCAxLjA0MloiLz48L3N2Zz4="></a>
+  <a href="#install"><img alt="Debian bookworm, trixie, forky and sid" src="https://img.shields.io/badge/Debian-bookworm%20%7C%20trixie%20%7C%20forky%20%7C%20sid-ce0058?logo=debian&amp;logoColor=white"></a>
 </p>
 
 Unofficial Debian packages of five [zsh-users](https://github.com/zsh-users) projects, from the default branch of each upstream repository:
