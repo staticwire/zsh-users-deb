@@ -2,7 +2,18 @@
 # assemble_deb <root> <control> <version> <deb>
 # Compresses docs, normalizes modes and times, writes DEBIAN/ and builds <deb>.
 assemble_deb() {
-  local dest=$1 control=$2 version=$3 deb=$4 size
+  local dest=$1 control=$2 version=$3 deb=$4 size extra
+
+  # Upstream install steps write into <root>, and dpkg runs maintainer scripts as root.
+  if [[ -L $dest || -L $dest/DEBIAN || ! -d $dest/DEBIAN ]]; then
+    echo "deb.sh: $dest/DEBIAN is not the directory build-deb.sh made" >&2
+    return 1
+  fi
+  extra=$(find "$dest/DEBIAN" -mindepth 1)
+  if [[ -n $extra ]]; then
+    echo "deb.sh: DEBIAN/ holds files that no recipe writes: $extra" >&2
+    return 1
+  fi
 
   # Debian Policy 12.3 and 12.7: changelogs always, other docs over 4 KiB.
   find "$dest/usr/share/doc" -type f ! -name copyright ! -name README.Debian ! -name '*.gz' -print0 |

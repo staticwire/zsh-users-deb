@@ -1,41 +1,53 @@
 #!/usr/bin/env bash
 # Usage: conflicts.sh <outdir>, as root in debian:sid
-# Writes vendor-completions.txt and zsh-completions.txt from Contents that apt verifies.
+# Writes vendor-completions.txt and zsh-completions.txt from the Contents of bookworm, trixie and sid that apt verifies.
 set -euo pipefail
 
 out=$1
+releases=(bookworm trixie sid)
 export DEBIAN_FRONTEND=noninteractive
 
+# The image lists sid, and the packages also install on bookworm and trixie.
+printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: bookworm trixie\nComponents: main\nSigned-By: %s\n' \
+  /usr/share/keyrings/debian-archive-keyring.gpg >/etc/apt/sources.list.d/releases.sources
 apt-get update -qq
 apt-get install -qq -y --no-install-recommends apt-file >/dev/null
 # apt-file adds the Contents index targets, which the next update downloads.
 apt-get update -qq
 
 # shellcheck disable=SC2016 # apt expands the $(...) of the format
-mapfile -t files < <(apt-get indextargets --format '$(IDENTIFIER) $(ARCHITECTURE) $(FILENAME)' |
-  awk '$1 == "Contents-deb" { print $2 " " $3 }')
-for arch in all amd64; do
-  if ! printf '%s\n' "${files[@]}" | grep -q "^$arch "; then
-    echo "conflicts.sh: no Contents-$arch from apt" >&2
-    exit 1
-  fi
+mapfile -t files < <(apt-get indextargets --format '$(IDENTIFIER) $(RELEASE) $(ARCHITECTURE) $(FILENAME)' |
+  awk '$1 == "Contents-deb" { print $2 " " $3 " " $4 }')
+for release in "${releases[@]}"; do
+  for arch in all amd64; do
+    if ! printf '%s\n' "${files[@]}" | grep -q "^$release $arch "; then
+      echo "conflicts.sh: no Contents-$arch of $release from apt" >&2
+      exit 1
+    fi
+  done
 done
 
-printf '%s\n' "${files[@]}" | cut -d' ' -f2- | tr '\n' '\0' |
+printf '%s\n' "${files[@]}" | cut -d' ' -f3- | tr '\n' '\0' |
   xargs -0 /usr/lib/apt/apt-helper cat-file |
   awk -v vendor="$out/vendor-completions.txt" -v zsh="$out/zsh-completions.txt" '
     $1 ~ "^usr/share/zsh/vendor-completions/" {
       n = split($NF, owners, ",")
-      list = ""
       for (i = 1; i <= n; i++) {
         sub(".*/", "", owners[i])
-        list = list (i > 1 ? "," : "") owners[i]
+        if (!(($1, owners[i]) in seen)) {
+          seen[$1, owners[i]] = 1
+          list[$1] = list[$1] (list[$1] == "" ? "" : ",") owners[i]
+        }
       }
-      print $1 "\t" list > vendor
     }
     $1 ~ "^usr/share/zsh/functions/Completion/[^/]+/_" && $NF ~ "/zsh-common$" {
       sub(".*/", "", $1)
       print $1 > zsh
+    }
+    END {
+      for (path in list) {
+        print path "\t" list[path] > vendor
+      }
     }
   '
 
