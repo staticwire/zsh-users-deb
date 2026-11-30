@@ -1,0 +1,14 @@
+zsh-antigen for Debian
+----------------------
+
+Add this line to ~/.zshrc and start a new shell:
+
+    source /usr/share/zsh-antigen/antigen.zsh
+
+"antigen selfupdate" refuses to run here, because the package does not
+install antigen as a git clone. Updates come through apt.
+
+This package is an unofficial build of the default branch of
+https://github.com/zsh-users/antigen, from
+https://github.com/staticwire/zsh-users-deb. It installs antigen at the
+same path as the Debian package of the same name.

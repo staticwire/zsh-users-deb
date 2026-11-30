@@ -1,0 +1,17 @@
+Package: zsh-completions
+Architecture: all
+Maintainer: staticwire <staticwire@riseup.net>
+Depends: zsh
+Enhances: zsh
+Section: shells
+Priority: optional
+Homepage: https://github.com/zsh-users/zsh-completions
+Description: additional completion definitions for zsh
+ Completion scripts for commands that zsh does not cover yet, from the
+ zsh-completions project. They install into
+ /usr/share/zsh/vendor-completions/, which Debian's zsh has in its fpath.
+ Files that another Debian package installs there are left out, and
+ README.Debian lists them.
+ .
+ Unofficial build of the default branch of zsh-users/zsh-completions,
+ from https://github.com/staticwire/zsh-users-deb.

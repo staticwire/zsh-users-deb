@@ -1,0 +1,15 @@
+Package: zsh-syntax-highlighting
+Architecture: all
+Maintainer: staticwire <staticwire@riseup.net>
+Depends: zsh
+Enhances: zsh
+Section: shells
+Priority: optional
+Homepage: https://github.com/zsh-users/zsh-syntax-highlighting
+Description: fish-like syntax highlighting for zsh
+ Highlights commands while they are typed at a zsh prompt, so that syntax
+ errors show before the command runs.
+ .
+ Unofficial build of the default branch of
+ zsh-users/zsh-syntax-highlighting, from
+ https://github.com/staticwire/zsh-users-deb.

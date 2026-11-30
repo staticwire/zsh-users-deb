@@ -1,0 +1,2 @@
+# zsh sources the plugin and never runs it; upstream ships it with mode 0644.
+zsh-history-substring-search: script-not-executable [usr/share/zsh-history-substring-search/zsh-history-substring-search.zsh]

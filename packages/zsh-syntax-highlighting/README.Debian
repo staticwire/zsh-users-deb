@@ -1,0 +1,14 @@
+zsh-syntax-highlighting for Debian
+----------------------------------
+
+Add this line at the end of ~/.zshrc and start a new shell:
+
+    source /usr/share/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+
+The documents in /usr/share/doc/zsh-syntax-highlighting/ describe the
+highlighters and their styles.
+
+This package is an unofficial build of the default branch of
+https://github.com/zsh-users/zsh-syntax-highlighting, from
+https://github.com/staticwire/zsh-users-deb. It installs the plugin at
+the same path as the Debian package of the same name.

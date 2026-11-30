@@ -1,0 +1,15 @@
+Package: zsh-autosuggestions
+Architecture: all
+Maintainer: staticwire <staticwire@riseup.net>
+Depends: zsh
+Enhances: zsh
+Section: shells
+Priority: optional
+Homepage: https://github.com/zsh-users/zsh-autosuggestions
+Description: fish-like autosuggestions for zsh
+ Suggests commands as you type, based on history and completions. The
+ suggestion appears after the cursor in a muted color, and the right arrow
+ or End key accepts it when the cursor is at the end of the line.
+ .
+ Unofficial build of the default branch of zsh-users/zsh-autosuggestions,
+ from https://github.com/staticwire/zsh-users-deb.
