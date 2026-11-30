@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
-# Usage: resolve.sh <url> <conflicts> <outdir> [--allow-empty], <conflicts> from conflicts.sh
+# Usage: resolve.sh <url> <outdir> [--allow-empty] [--conflicts <dir>], <dir> from conflicts.sh
 # Writes <outdir>/packages.json with the packages to build: new upstream commits, and new revisions of published ones.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-url=$1 conflicts=$2 out=$3 allow_empty=${4:-}
+url=$1 out=$2 allow_empty='' conflicts=''
+shift 2
+while (($# > 0)); do
+  case $1 in
+    --allow-empty) allow_empty=$1 && shift ;;
+    --conflicts) conflicts=$2 && shift 2 ;;
+    *)
+      echo "resolve.sh: unknown option $1" >&2
+      exit 1
+      ;;
+  esac
+done
 # shellcheck source=scripts/archive.sh
 . "$root/scripts/archive.sh"
 
@@ -68,7 +79,7 @@ for recipe in "$root"/packages/*/; do
 
   if [[ $published_recipe != "$recipe_commit" ]]; then
     reason="recipe of commit $recipe_commit"
-  elif [[ $pkg == zsh-completions ]] && left_out_changed "$clone" "$work/$pkg.deb"; then
+  elif [[ $pkg == zsh-completions && -n $conflicts ]] && left_out_changed "$clone" "$work/$pkg.deb"; then
     reason="new list of files that Debian packages install"
   else
     echo "keep $pkg $latest"

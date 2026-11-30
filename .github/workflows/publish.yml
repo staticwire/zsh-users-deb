@@ -1,9 +1,11 @@
 name: Publish
 
-# Builds the packages whose upstream or recipe changed, signs the index again and deploys the archive
+# Builds the packages whose upstream or recipe changed, and deploys the archive when it has new
+# packages or its index is a day old
 on:
   schedule:
-    - cron: "17 4 * * *"
+    # Off the start of the hour, when GitHub delays scheduled runs and drops some
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       allow-empty:
@@ -29,6 +31,8 @@ jobs:
       contents: read
     outputs:
       packages: ${{ steps.resolve.outputs.packages }}
+      stale: ${{ steps.age.outputs.stale }}
+      publish: ${{ steps.resolve.outputs.publish }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -37,7 +41,27 @@ jobs:
           # resolve.sh compares the last commit of each recipe with the published one
           fetch-depth: 0
 
+      # Runs by hand and an index signed 20 hours ago or earlier sign it again
+      - name: Read the age of the index
+        id: age
+        env:
+          ALLOW_EMPTY: ${{ inputs.allow-empty }}
+        run: |
+          args=()
+          if [[ "$ALLOW_EMPTY" == true ]]; then
+            args=(--allow-empty)
+          fi
+          age=$(scripts/index-age.sh "$URL" "${args[@]}")
+          stale=false
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$age" == none ]] || ((age >= 20 * 3600)); then
+            stale=true
+          fi
+          echo "Index age: $age seconds, stale: $stale"
+          echo "stale=$stale" >>"$GITHUB_OUTPUT"
+
+      # Contents of three releases are large, so only the runs that sign the index again read them
       - name: List the files of Debian packages
+        if: steps.age.outputs.stale == 'true'
         run: |
           image=$(scripts/image.sh image/sid.Dockerfile)
           mkdir "$RUNNER_TEMP/conflicts"
@@ -47,13 +71,23 @@ jobs:
         id: resolve
         env:
           ALLOW_EMPTY: ${{ inputs.allow-empty }}
+          STALE: ${{ steps.age.outputs.stale }}
         run: |
           args=()
           if [[ "$ALLOW_EMPTY" == true ]]; then
-            args=(--allow-empty)
+            args+=(--allow-empty)
           fi
-          scripts/resolve.sh "$URL" "$RUNNER_TEMP/conflicts" "$RUNNER_TEMP/resolve" "${args[@]}"
-          echo "packages=$(jq -c . "$RUNNER_TEMP/resolve/packages.json")" >>"$GITHUB_OUTPUT"
+          if [[ "$STALE" == true ]]; then
+            args+=(--conflicts "$RUNNER_TEMP/conflicts")
+          fi
+          scripts/resolve.sh "$URL" "$RUNNER_TEMP/resolve" "${args[@]}"
+          packages=$(jq -c . "$RUNNER_TEMP/resolve/packages.json")
+          publish=false
+          if [[ "$packages" != '[]' || "$STALE" == true ]]; then
+            publish=true
+          fi
+          echo "packages=$packages" >>"$GITHUB_OUTPUT"
+          echo "publish=$publish" >>"$GITHUB_OUTPUT"
 
   build:
     needs: resolve
@@ -71,7 +105,7 @@ jobs:
   site:
     name: site
     needs: [resolve, build]
-    if: ${{ !cancelled() && needs.resolve.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.build.result) }}
+    if: ${{ !cancelled() && needs.resolve.outputs.publish == 'true' && contains(fromJSON('["success", "skipped"]'), needs.build.result) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: apt-signing
@@ -276,8 +310,11 @@ jobs:
           REPO: ${{ github.repository }}
         run: gh api --method PUT "repos/$REPO/actions/workflows/publish.yml/enable"
 
+  # Once a day, with the run that signs the index again, so a failure sends one mail a day
   liveness:
     name: liveness
+    needs: resolve
+    if: needs.resolve.outputs.stale == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
