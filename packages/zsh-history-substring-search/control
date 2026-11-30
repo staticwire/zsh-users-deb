@@ -1,0 +1,15 @@
+Package: zsh-history-substring-search
+Architecture: all
+Maintainer: staticwire <staticwire@riseup.net>
+Depends: zsh
+Enhances: zsh
+Section: shells
+Priority: optional
+Homepage: https://github.com/zsh-users/zsh-history-substring-search
+Description: history search by substring for zsh
+ Type any part of a command from the history, then press the keys bound to
+ the search, such as the up and down arrows, to cycle through the matches.
+ .
+ Unofficial build of the default branch of
+ zsh-users/zsh-history-substring-search, from
+ https://github.com/staticwire/zsh-users-deb.

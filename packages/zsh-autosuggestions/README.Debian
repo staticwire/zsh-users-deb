@@ -1,0 +1,11 @@
+zsh-autosuggestions for Debian
+------------------------------
+
+Add this line to ~/.zshrc and start a new shell:
+
+    source /usr/share/zsh-autosuggestions/zsh-autosuggestions.zsh
+
+This package is an unofficial build of the default branch of
+https://github.com/zsh-users/zsh-autosuggestions, from
+https://github.com/staticwire/zsh-users-deb. It installs the plugin at
+the same path as the Debian package of the same name.

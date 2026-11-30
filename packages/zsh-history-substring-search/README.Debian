@@ -1,0 +1,15 @@
+zsh-history-substring-search for Debian
+---------------------------------------
+
+Add these lines to ~/.zshrc and start a new shell:
+
+    source /usr/share/zsh-history-substring-search/zsh-history-substring-search.zsh
+    bindkey '^[[A' history-substring-search-up
+    bindkey '^[[B' history-substring-search-down
+
+The upstream README in this directory lists other key bindings and the
+settings of the search.
+
+This package is an unofficial build of the default branch of
+https://github.com/zsh-users/zsh-history-substring-search, from
+https://github.com/staticwire/zsh-users-deb.

@@ -1,0 +1,14 @@
+Package: zsh-antigen
+Architecture: all
+Maintainer: staticwire <staticwire@riseup.net>
+Depends: git, zsh
+Enhances: zsh
+Section: shells
+Priority: optional
+Homepage: https://github.com/zsh-users/antigen
+Description: plugin manager for zsh
+ Antigen installs and loads zsh plugins, called bundles, from git
+ repositories.
+ .
+ Unofficial build of the default branch of zsh-users/antigen, from
+ https://github.com/staticwire/zsh-users-deb.

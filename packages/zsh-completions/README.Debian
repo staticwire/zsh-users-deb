@@ -1,0 +1,10 @@
+zsh-completions for Debian
+--------------------------
+
+The completions install into /usr/share/zsh/vendor-completions/, which
+Debian's zsh has in its fpath, and load in every shell that runs
+compinit.
+
+This package is an unofficial build of the default branch of
+https://github.com/zsh-users/zsh-completions, from
+https://github.com/staticwire/zsh-users-deb.
