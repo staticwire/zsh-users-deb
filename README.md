@@ -1,5 +1,13 @@
 # zsh-users-deb
 
+<p>
+  <a href="https://github.com/staticwire/zsh-users-deb/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/staticwire/zsh-users-deb/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/staticwire/zsh-users-deb/actions/workflows/publish.yml"><img alt="Publish" src="https://github.com/staticwire/zsh-users-deb/actions/workflows/publish.yml/badge.svg"></a>
+  <a href="#verify"><img alt="SLSA level 3" src="https://slsa.dev/images/gh-badge-level3.svg"></a>
+  <a href="#install"><img alt="Debian bookworm, trixie, forky and sid" src="https://img.shields.io/badge/Debian-bookworm%20%7C%20trixie%20%7C%20forky%20%7C%20sid-a80030?logo=debian&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-teal?logo=opensourceinitiative&amp;logoColor=white"></a>
+</p>
+
 Unofficial Debian packages of five [zsh-users](https://github.com/zsh-users) projects, from the default branch of each upstream repository:
 
 | Package | Upstream |
