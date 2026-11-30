@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Usage: conflicts.sh <outdir>, as root in debian:sid
-# Writes vendor-completions.txt and zsh-completions.txt from the Contents of bookworm, trixie and sid that apt verifies.
+# Writes vendor-completions.txt and zsh-completions.txt from the Contents of bookworm, trixie, forky and sid that apt verifies.
 set -euo pipefail
 
 out=$1
-releases=(bookworm trixie sid)
+releases=(bookworm trixie forky sid)
 export DEBIAN_FRONTEND=noninteractive
 
-# The image lists sid, and the packages also install on bookworm and trixie.
-printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: bookworm trixie\nComponents: main\nSigned-By: %s\n' \
+# The image lists sid, and the packages also install on bookworm, trixie and forky.
+printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: bookworm trixie forky\nComponents: main\nSigned-By: %s\n' \
   /usr/share/keyrings/debian-archive-keyring.gpg >/etc/apt/sources.list.d/releases.sources
 apt-get update -qq
 apt-get install -qq -y --no-install-recommends apt-file >/dev/null

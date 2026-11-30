@@ -16,7 +16,7 @@ The openSUSE Build Service repositories under `shells:zsh-users` also served Deb
 
 ## Install
 
-The apt repository at <https://staticwire.github.io/zsh-users-deb/> serves Debian 12 bookworm, Debian 13 trixie and sid. CI installs the packages on all three.
+The apt repository at <https://staticwire.github.io/zsh-users-deb/> serves Debian 12 bookworm, Debian 13 trixie, testing (forky) and sid. CI installs the packages on all four.
 
 Download the key to the path that the keyring package owns:
 

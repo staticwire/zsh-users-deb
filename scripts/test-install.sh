@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: test-install.sh <dir> | --uri <uri>, as root in debian:bookworm, debian:trixie or debian:sid
+# Usage: test-install.sh <dir> | --uri <uri>, as root in debian:bookworm, debian:trixie, debian:forky or debian:sid
 # Upgrades Debian's packages and an OBS stand-in to ours, from .deb files or from the signed archive at <uri>.
 set -euo pipefail
 
