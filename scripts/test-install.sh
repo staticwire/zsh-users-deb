@@ -28,6 +28,7 @@ add_sources() {
   printf 'Types: deb\nURIs: %s\nSuites: /\nSigned-By: %s\n' "$uri" "$1" >"$sources"
 }
 
+# shellcheck source=/dev/null
 . /etc/os-release
 step "$PRETTY_NAME: Debian packages of the same names"
 apt-get update -qq
