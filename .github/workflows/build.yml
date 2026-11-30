@@ -1,0 +1,197 @@
+name: Build
+
+# Reusable: the attestations name this workflow as the builder, as SLSA Build L3 asks
+on:
+  workflow_call:
+    inputs:
+      packages:
+        description: JSON array of {package, version, commit, revision} from resolve.sh; empty builds every recipe at the head of its upstream
+        type: string
+        default: ""
+      attest:
+        description: Attest SLSA build provenance and an SBOM of the packages
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  matrix:
+    name: matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: packages
+
+      # The values become paths and arguments in the build job
+      - name: List the packages
+        id: list
+        env:
+          PACKAGES: ${{ inputs.packages }}
+        run: |
+          if [[ -z "$PACKAGES" ]]; then
+            PACKAGES=$(find packages -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort |
+              jq -R '{package: ., version: "", commit: "HEAD", revision: 1}' | jq -cs .)
+          fi
+          if ! jq -e 'type == "array" and length > 0 and all(.[];
+            (.package | test("^[a-z0-9][a-z0-9.+-]+$")) and
+            (.version | test("^([0-9][A-Za-z0-9.+~-]*)?$")) and
+            (.commit | test("^([0-9a-f]{40}|HEAD)?$")) and
+            (.revision | type == "number" and . >= 1 and floor == .))' <<<"$PACKAGES" >/dev/null; then
+            echo "::error::The packages input is not a list of {package, version, commit, revision}"
+            exit 1
+          fi
+          echo "packages=$(jq -c . <<<"$PACKAGES")" >>"$GITHUB_OUTPUT"
+
+  # Runs the build steps of upstream in a container without network, and has no secrets
+  build:
+    name: build (${{ matrix.package }})
+    needs: matrix
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.packages) }}
+    env:
+      PACKAGE: ${{ matrix.package }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The changelog names the last commit of the recipe
+          fetch-depth: 0
+
+      - name: Build the image
+        run: docker build --tag zsh-users-deb-build image
+
+      - name: Fetch the upstream
+        id: fetch
+        env:
+          COMMIT: ${{ matrix.commit }}
+        run: |
+          if [[ -f "packages/$PACKAGE/native" ]]; then
+            echo "src=$GITHUB_WORKSPACE" >>"$GITHUB_OUTPUT"
+          else
+            scripts/fetch.sh "$PACKAGE" "${COMMIT:-HEAD}" "$RUNNER_TEMP/src"
+            echo "src=$RUNNER_TEMP/src" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: List the files of Debian packages
+        if: matrix.package == 'zsh-completions'
+        run: |
+          image=$(scripts/image.sh image/sid.Dockerfile)
+          mkdir "$RUNNER_TEMP/extra"
+          docker run --rm --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/extra:/out" "$image" /repo/scripts/conflicts.sh /out
+
+      - name: Build twice and compare
+        env:
+          SRC: ${{ steps.fetch.outputs.src }}
+          VERSION: ${{ matrix.version }}
+          REVISION: ${{ matrix.revision }}
+        run: |
+          extra=()
+          if [[ "$PACKAGE" == zsh-completions ]]; then
+            extra=("$RUNNER_TEMP/extra")
+          fi
+          scripts/build.sh "$PACKAGE" "$SRC" "$RUNNER_TEMP/one" "${extra[@]}"
+          scripts/build.sh "$PACKAGE" "$SRC" "$RUNNER_TEMP/two" "${extra[@]}"
+          debs=("$RUNNER_TEMP"/one/*.deb)
+          deb=${debs[0]##*/}
+          if [[ ${#debs[@]} != 1 || $(dpkg-deb --field "$RUNNER_TEMP/one/$deb" Package) != "$PACKAGE" ]]; then
+            echo "::error::The build of $PACKAGE wrote ${debs[*]}"
+            exit 1
+          fi
+          cmp "$RUNNER_TEMP/one/$deb" "$RUNNER_TEMP/two/$deb"
+          built=$(dpkg-deb --field "$RUNNER_TEMP/one/$deb" Version)
+          if [[ -n "$VERSION" && "$built" != "$VERSION" ]]; then
+            echo "::error::$PACKAGE built as $built, and resolve.sh expected $VERSION"
+            exit 1
+          fi
+
+          info=$(scripts/package-version.sh "$PACKAGE" "$SRC" "$REVISION")
+          IFS=$'\t' read -r _ commit recipe <<<"$info"
+          upstream=staticwire/zsh-users-deb
+          if [[ -f "packages/$PACKAGE/upstream" ]]; then
+            upstream=$(<"packages/$PACKAGE/upstream")
+          fi
+          mkdir "$RUNNER_TEMP/deb"
+          mv "$RUNNER_TEMP/one/$deb" "$RUNNER_TEMP/deb/"
+          sha256=$(sha256sum "$RUNNER_TEMP/deb/$deb" | cut -d' ' -f1)
+          jq -n --arg package "$PACKAGE" --arg version "$built" --arg file "$deb" --arg sha256 "$sha256" \
+            --arg upstream "$upstream" --arg commit "$commit" --arg recipe "$recipe" \
+            '{$package, $version, $file, $sha256, $upstream, $commit, $recipe}' >"$RUNNER_TEMP/deb/$PACKAGE.json"
+          echo "$sha256  $deb" >>"$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb-${{ matrix.package }}
+          path: ${{ runner.temp }}/deb/
+          if-no-files-found: error
+          retention-days: 7
+
+  # Separate from build: every step of a job with id-token: write can request the OIDC token
+  attest:
+    name: attest
+    needs: build
+    if: inputs.attest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write # requests the OIDC token that Sigstore certifies
+      attestations: write # stores the attestations in the repository
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: deb-*
+          path: debs
+          merge-multiple: true
+
+      - name: Write the SBOM
+        env:
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          jq -s --arg ns "$RUN" --arg now "$(date -u +%FT%TZ)" '{
+            spdxVersion: "SPDX-2.3",
+            dataLicense: "CC0-1.0",
+            SPDXID: "SPDXRef-DOCUMENT",
+            name: "zsh-users-deb",
+            documentNamespace: $ns,
+            creationInfo: {created: $now, creators: ["Tool: zsh-users-deb build.yml"]},
+            packages: map(
+              {SPDXID: "SPDXRef-deb-\(.package)", name: .package, versionInfo: .version,
+                downloadLocation: "NOASSERTION", filesAnalyzed: false,
+                checksums: [{algorithm: "SHA256", checksumValue: .sha256}],
+                externalRefs: [{referenceCategory: "PACKAGE-MANAGER", referenceType: "purl",
+                  referenceLocator: "pkg:deb/zsh-users-deb/\(.package)@\(.version | @uri)?arch=all"}]},
+              {SPDXID: "SPDXRef-src-\(.package)", name: .upstream, versionInfo: .commit,
+                downloadLocation: "git+https://github.com/\(.upstream).git@\(.commit)", filesAnalyzed: false,
+                externalRefs: [{referenceCategory: "PACKAGE-MANAGER", referenceType: "purl",
+                  referenceLocator: "pkg:github/\(.upstream)@\(.commit)"}]}),
+            relationships: map(
+              {spdxElementId: "SPDXRef-DOCUMENT", relationshipType: "DESCRIBES", relatedSpdxElement: "SPDXRef-deb-\(.package)"},
+              {spdxElementId: "SPDXRef-deb-\(.package)", relationshipType: "GENERATED_FROM", relatedSpdxElement: "SPDXRef-src-\(.package)"})
+          }' debs/*.json >sbom.spdx.json
+
+      - name: Attest the build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: debs/*.deb
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: debs/*.deb
+          sbom-path: sbom.spdx.json

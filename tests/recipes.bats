@@ -10,7 +10,8 @@ packages() {
     [ -f "packages/$p/install.sh" ]
     if [ -f "packages/$p/native" ]; then
       [ ! -e "packages/$p/upstream" ]
-      for path in $(cat "packages/$p/native"); do
+      read -ra paths <"packages/$p/native"
+      for path in "${paths[@]}"; do
         [ -e "$path" ]
       done
     else

@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Usage: build-deb.sh <package> <clone> <outdir> [<extra>]
+# Usage: build-deb.sh <package> <clone> <outdir> [<extra>], with the Debian revision in REVISION, 1 by default
 # Builds the .deb of the commit in <clone>; build.sh runs it in the build image.
 set -euo pipefail
 umask 022
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-pkg=$1 clone=$2 out=$3 extra=${4:-}
+pkg=$1 clone=$2 out=$3 extra=${4:-} revision=${REVISION:-1}
 recipe=$root/packages/$pkg
 if [[ ! -f $recipe/control || ! -f $recipe/install.sh ]]; then
   echo "build-deb.sh: no recipe for $pkg" >&2
@@ -20,23 +20,16 @@ dest=$work/root
 doc=$dest/usr/share/doc/$pkg
 mkdir -p "$dest/DEBIAN"
 
+info=$("$root/scripts/package-version.sh" "$pkg" "$clone" "$revision")
+IFS=$'\t' read -r version commit recipe_commit <<<"$info"
 if [[ -f $recipe/native ]]; then
   # Native packages come from this repository, and <clone> is a checkout of it.
   upstream=staticwire/zsh-users-deb
-  read -ra paths <"$recipe/native"
-  commit=$(git -C "$clone" log -1 --format=%H -- "${paths[@]}")
-  if [[ -z $commit ]]; then
-    echo "build-deb.sh: no commit touches ${paths[*]} in $clone" >&2
-    exit 1
-  fi
-  version=$(TZ=UTC0 git -C "$clone" show -s --format=%cd --date=format-local:%Y.%m.%d.%H%M%S "$commit")
   changelog=changelog.gz
   mkdir "$work/src"
   git -C "$clone" archive "$commit" | tar -x -C "$work/src"
 else
   upstream=$(<"$recipe/upstream")
-  version=$("$root/scripts/version.sh" "$clone")
-  commit=$(git -C "$clone" rev-parse HEAD)
   changelog=changelog.Debian.gz
   # Upstream build steps write into the tree, and the clone stays as it is.
   cp -a "$clone" "$work/src"
@@ -69,8 +62,12 @@ fi
 
 {
   printf '%s (%s) unstable; urgency=medium\n\n' "$pkg" "$version"
-  printf '  * Build of commit %s\n    of https://github.com/%s.\n\n' "$commit" "$upstream"
-  printf ' -- %s  %s\n' "$maintainer" "$(date -u -R -d "@$SOURCE_DATE_EPOCH")"
+  printf '  * Build of commit %s\n    of https://github.com/%s.\n' "$commit" "$upstream"
+  if [[ ! -f $recipe/native ]]; then
+    # resolve.sh reads this line to decide on a new revision.
+    printf '  * Recipe of commit %s\n    of https://github.com/staticwire/zsh-users-deb.\n' "$recipe_commit"
+  fi
+  printf '\n -- %s  %s\n' "$maintainer" "$(date -u -R -d "@$SOURCE_DATE_EPOCH")"
 } | gzip -9n >"$doc/$changelog"
 
 assemble_deb "$dest" "$recipe/control" "$version" "$out/${pkg}_${version}_all.deb"
