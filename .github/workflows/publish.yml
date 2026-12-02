@@ -23,6 +23,10 @@ concurrency:
 
 permissions: {}
 
+defaults:
+  run:
+    shell: bash
+
 env:
   URL: https://staticwire.github.io/zsh-users-deb
 
