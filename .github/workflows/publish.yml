@@ -194,6 +194,7 @@ jobs:
   test:
     name: test (${{ matrix.name }})
     needs: site
+    if: ${{ !cancelled() && needs.site.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -252,6 +253,7 @@ jobs:
   smoke:
     name: smoke (${{ matrix.name }})
     needs: deploy
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
