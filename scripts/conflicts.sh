@@ -7,9 +7,9 @@ out=$1
 releases=(bookworm trixie forky sid)
 export DEBIAN_FRONTEND=noninteractive
 
-# The image lists sid, and the packages also install on bookworm, trixie and forky.
-printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: bookworm trixie forky\nComponents: main\nSigned-By: %s\n' \
-  /usr/share/keyrings/debian-archive-keyring.gpg >/etc/apt/sources.list.d/releases.sources
+printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: %s\nComponents: %s\nSigned-By: %s\n' \
+  "${releases[*]}" 'main contrib non-free non-free-firmware' /usr/share/keyrings/debian-archive-keyring.gpg \
+  >/etc/apt/sources.list.d/debian.sources
 apt-get update -qq
 apt-get install -qq -y --no-install-recommends apt-file >/dev/null
 # apt-file adds the Contents index targets, which the next update downloads.
@@ -30,13 +30,14 @@ done
 printf '%s\n' "${files[@]}" | cut -d' ' -f3- | tr '\n' '\0' |
   xargs -0 /usr/lib/apt/apt-helper cat-file |
   awk -v vendor="$out/vendor-completions.txt" -v zsh="$out/zsh-completions.txt" '
-    $1 ~ "^usr/share/zsh/vendor-completions/" {
+    match($1, "^usr/share/zsh/vendor-completions/[^/]+") {
+      path = substr($1, 1, RLENGTH)
       n = split($NF, owners, ",")
       for (i = 1; i <= n; i++) {
         sub(".*/", "", owners[i])
-        if (!(($1, owners[i]) in seen)) {
-          seen[$1, owners[i]] = 1
-          list[$1] = list[$1] (list[$1] == "" ? "" : ",") owners[i]
+        if (owners[i] != "zsh-completions" && !((path, owners[i]) in seen)) {
+          seen[path, owners[i]] = 1
+          list[path] = list[path] (list[path] == "" ? "" : ",") owners[i]
         }
       }
     }
