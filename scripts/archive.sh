@@ -74,6 +74,23 @@ check_control() {
   fi
 }
 
+# check_files <deb>
+# Fails unless <deb> holds only plain files and directories of root under /usr/share, writable by the owner alone.
+check_files() {
+  local numeric names bad
+  numeric=$(dpkg-deb --fsys-tarfile "$1" | tar -tv --numeric-owner) || return 1
+  names=$(dpkg-deb --fsys-tarfile "$1" | tar -tv) || return 1
+  bad=$(
+    awk '!/^[-d]r[-w][-x]r-[-x]r-[-x] 0\/0 +[0-9]+ [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9] [^ ]+$/ ||
+      ($6 != "./" && $6 != "./usr/" && ($6 !~ /^\.\/usr\/share\// || $6 ~ /\/\.\.(\/|$)/))' <<<"$numeric"
+    awk '$2 != "root/root"' <<<"$names"
+  )
+  if [[ -z $numeric || -n $bad ]]; then
+    echo "archive.sh: $1 holds ${bad//$'\n'/ }" >&2
+    return 1
+  fi
+}
+
 # newest <version>...
 # Prints the highest of the versions in the order of dpkg.
 newest() {
