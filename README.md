@@ -27,7 +27,7 @@ The openSUSE Build Service repositories under `shells:zsh-users` also served Deb
 
 ## Install
 
-The apt repository at <https://staticwire.github.io/zsh-users-deb/> serves Debian 12 bookworm, Debian 13 trixie, testing (forky) and sid. CI installs the packages on all four.
+The apt repository at `https://staticwire.github.io/zsh-users-deb/` serves Debian 12 bookworm, Debian 13 trixie, testing (forky) and sid. CI installs the packages on all four.
 
 Download the key to the path that the keyring package owns:
 
@@ -81,7 +81,7 @@ GitHub Actions attests the build provenance of every published package from the 
 
 ```bash
 apt download zsh-completions
-gh attestation verify zsh-completions_*.deb --repo staticwire/zsh-users-deb --signer-workflow staticwire/zsh-users-deb/.github/workflows/build.yml
+gh attestation verify zsh-completions_*.deb --repo staticwire/zsh-users-deb --signer-workflow staticwire/zsh-users-deb/.github/workflows/build.yml --source-ref refs/heads/main
 ```
 
 With `--predicate-type https://spdx.dev/Document/v2.3`, the same command checks the SPDX SBOM of the build, which names the upstream commit of each package.

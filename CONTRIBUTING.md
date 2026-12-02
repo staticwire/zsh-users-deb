@@ -24,7 +24,7 @@ CI runs the same commands. The linters:
 shellcheck -x scripts/*.sh packages/*/install.sh tests/*.bats
 shfmt -d -i 2 -ci scripts/*.sh packages/*/install.sh tests/*.bats
 actionlint
-zizmor --offline --pedantic .github/workflows/
+zizmor --offline --pedantic .
 ```
 
 The bats tests, in the trixie image, which has `dpkg` for the tests of version order:
@@ -63,8 +63,8 @@ docker run --rm --volume "$PWD:/repo:ro" --volume "$PWD/build/debs:/debs:ro" "$(
 
 - Bash with `set -euo pipefail` in every script that runs on its own. Scripts pass `shellcheck` and are formatted with `shfmt -i 2 -ci`.
 - Changes to the behavior of a script come with a test: a bats test in `tests/` for what runs without the network, or a check in `scripts/test-install.sh` or `tests/load.zsh` for what only an installed package shows.
-- Each recipe in `packages/<package>/` holds `control`, `install.sh`, `README.Debian` and an `upstream` or a `native` file, and `tests/recipes.bats` checks them.
-- Changes to `packages/<package>/`, `scripts/build-deb.sh`, `scripts/deb.sh`, `scripts/lib.sh` or `scripts/version.sh` publish a new Debian revision of the packages they affect on the next publish run.
+- Each recipe in `packages/<package>/` holds `control`, `install.sh` and an `upstream` or a `native` file, and `tests/recipes.bats` checks them. Recipes with an `upstream` file also hold `README.Debian`.
+- Changes to `packages/<package>/`, `scripts/build-deb.sh`, `scripts/deb.sh`, `scripts/lib.sh` or `scripts/version.sh` publish a new Debian revision of the upstream packages they affect on the next publish run. The keyring package has no revision: a commit to `keys/`, `LICENSE` or its recipe gives it a new version.
 - GitHub Actions are pinned by commit SHA with the version in a comment, and container images by digest: `scripts/image.sh` refuses an image without one.
 - Commit messages follow Conventional Commits with the package or the area as scope, as `feat(keyring): add archive key and keyring package` or `feat(ci): check upstreams every hour`.
 
