@@ -87,7 +87,7 @@ jobs:
         run: |
           image=$(scripts/image.sh image/Dockerfile)
           docker run --rm --env DEBIAN_FRONTEND=noninteractive --volume "$PWD:/repo:ro" --workdir /repo "$image" bash -c \
-            'apt-get update -qq && apt-get install -qq -y --no-install-recommends bats git >/dev/null && bats tests'
+            'apt-get update -qq && apt-get install -qq -y --no-install-recommends bats git gpg gpg-agent gpgv >/dev/null && bats tests'
 
   # Builds every recipe at the head of its upstream, without attestations
   build:
