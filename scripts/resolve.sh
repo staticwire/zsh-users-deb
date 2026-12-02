@@ -63,7 +63,6 @@ for recipe in "$root"/packages/*/; do
   IFS=$'\t' read -r version commit recipe_commit <<<"$info"
   upstream=${version%-1}
 
-  # Revisions of this upstream commit, <upstream>-<n>.
   mapfile -t same < <(awk -F '\t' -v p="$pkg" -v u="$upstream-" \
     '$1 == p && index($2, u) == 1 && substr($2, length(u) + 1) ~ /^[0-9]+$/ { print $2 }' "$work/published.tsv")
   if ((${#same[@]} == 0)); then

@@ -1,6 +1,5 @@
 name: CodeQL
 
-# Advanced setup in place of default setup, with the security-extended queries
 on:
   push:
     branches: [main]
@@ -9,7 +8,6 @@ on:
   schedule:
     - cron: "53 3 * * 1"
 
-# Pushes to a pull request cancel its older runs, and every other run has a group of its own
 concurrency:
   group: codeql-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true

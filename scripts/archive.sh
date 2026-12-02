@@ -21,8 +21,6 @@ fetch_index() {
   fi
 
   gpg --batch --no-options --homedir "$(mktemp -d)" --dearmor --output "$dir/keyring.gpg" "$archive_key"
-  # Valid-Until is not checked: the run that renews an index that ran out
-  # has to read it.
   gpgv --quiet --keyring "$dir/keyring.gpg" --output "$dir/Release" "$dir/InRelease"
   sum=$(awk '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == "Packages" { print $1 }' "$dir/Release")
   if [[ ! $sum =~ ^[0-9a-f]{64}$ ]]; then

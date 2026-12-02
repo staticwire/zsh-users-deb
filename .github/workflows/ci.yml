@@ -7,7 +7,6 @@ on:
     branches: [main]
   workflow_dispatch:
 
-# Pushes to a pull request cancel its older runs, and every other run has a group of its own
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
@@ -67,7 +66,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # With advanced-security off, zizmor prints its findings and fails the job
       - name: zizmor
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
@@ -87,14 +85,12 @@ jobs:
         with:
           persist-credentials: false
 
-      # In debian:trixie, which has dpkg for the tests of version order
       - name: bats
         run: |
           image=$(scripts/image.sh image/Dockerfile)
           docker run --rm --env DEBIAN_FRONTEND=noninteractive --volume "$PWD:/repo:ro" --workdir /repo "$image" bash -c \
             'apt-get update -qq && apt-get install -qq -y --no-install-recommends bats git gpg gpg-agent gpgv >/dev/null && bats tests'
 
-  # Builds every recipe at the head of its upstream, without attestations
   build:
     uses: ./.github/workflows/build.yml # zizmor: ignore[self-repository] the build of this commit is the one to test
     permissions:
@@ -222,7 +218,6 @@ jobs:
           docker run --rm --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/site:/site:ro" "$image" \
             /repo/scripts/test-install.sh --uri file:/site
 
-  # One check for the ruleset to require, so the jobs above can change without a change of the ruleset
   ci-ok:
     name: ci-ok
     needs: [lint, zizmor, bats, build, lintian, install, archive]

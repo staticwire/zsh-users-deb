@@ -27,7 +27,6 @@ if gpg --batch --with-colons --fixed-list-mode --list-secret-keys |
   exit 1
 fi
 
-# Subkeys that can sign and whose secret part is present, as fingerprint and expiry.
 mapfile -t subkeys < <(gpg --batch --with-colons --fixed-list-mode --list-secret-keys |
   awk -F: '$1 == "ssb" { s = ($12 ~ /s/ && $15 == "+"); e = $7; next }
     $1 == "fpr" && s { print $10 "\t" e; s = 0 }')

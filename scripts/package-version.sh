@@ -7,7 +7,6 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 pkg=$1 clone=$2 revision=${3:-1}
 recipe=$root/packages/$pkg
 
-# The last commit of the recipe needs the history.
 if [[ $(git -C "$root" rev-parse --is-shallow-repository) != false ]]; then
   echo "package-version.sh: $root is a shallow clone" >&2
   exit 1
@@ -25,7 +24,6 @@ if [[ -f $recipe/native ]]; then
   exit 0
 fi
 
-# resolve.sh raises the revision when this commit differs from the one of the published package.
 paths=("packages/$pkg" scripts/build-deb.sh scripts/deb.sh scripts/lib.sh scripts/version.sh)
 recipe_commit=$(git -C "$root" log -1 --format=%H -- "${paths[@]}")
 version=$("$root/scripts/version.sh" "$clone" "$revision")
