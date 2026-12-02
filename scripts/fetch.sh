@@ -11,7 +11,9 @@ if [[ $commit != HEAD && ! $commit =~ ^[0-9a-f]{40}$ ]]; then
   exit 1
 fi
 upstream=$(<"$root/packages/$pkg/upstream")
+# shellcheck source=scripts/archive.sh
+. "$root/scripts/archive.sh"
 
-git clone --quiet --no-checkout "https://github.com/$upstream.git" "$dir"
+clone --no-checkout "https://github.com/$upstream.git" "$dir"
 git -C "$dir" -c advice.detachedHead=false checkout --quiet --detach "$commit"
 git -C "$dir" rev-parse HEAD

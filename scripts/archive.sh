@@ -8,7 +8,7 @@ archive_key=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/keys/zsh-users-deb-
 # Writes <dir>/Packages, empty with --allow-empty when <url> has no archive.
 fetch_index() {
   local url=$1 dir=$2 allow_empty=${3:-} code sum
-  code=$(curl --silent --show-error --proto '=https' --tlsv1.2 \
+  code=$(curl --silent --show-error --proto '=https' --tlsv1.2 --retry 3 --retry-connrefused --max-time 60 \
     --output "$dir/InRelease" --write-out '%{http_code}' "$url/InRelease")
   if [[ $code == 404 && $allow_empty == --allow-empty ]]; then
     echo "No archive at $url, so it starts empty" >&2
@@ -34,7 +34,8 @@ fetch_index() {
 
 # fetch_file <url> <sha256> <file>
 fetch_file() {
-  curl --fail --silent --show-error --proto '=https' --tlsv1.2 --output "$3" "$1"
+  curl --fail --silent --show-error --proto '=https' --tlsv1.2 --retry 3 --retry-connrefused --max-time 120 \
+    --output "$3" "$1"
   if ! sha256sum --check --status <<<"$2  $3"; then
     echo "archive.sh: $1 does not match its SHA256 in the signed index" >&2
     return 1
@@ -83,4 +84,16 @@ newest() {
     fi
   done
   printf '%s\n' "$max"
+}
+
+clone() {
+  local attempt
+  for attempt in 1 2 3; do
+    if git clone --quiet "$@"; then
+      return 0
+    fi
+    sleep $((attempt * 10))
+  done
+  echo "archive.sh: git clone $* failed three times" >&2
+  return 1
 }

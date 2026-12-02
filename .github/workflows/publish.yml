@@ -12,6 +12,10 @@ on:
         description: Start from an empty archive when none is published yet
         type: boolean
         default: false
+      resign-only:
+        description: Sign the published archive again without building
+        type: boolean
+        default: false
 
 concurrency:
   group: publish
@@ -23,23 +27,19 @@ env:
   URL: https://staticwire.github.io/zsh-users-deb
 
 jobs:
-  resolve:
-    name: resolve
+  age:
+    name: age
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
-      packages: ${{ steps.resolve.outputs.packages }}
       stale: ${{ steps.age.outputs.stale }}
-      publish: ${{ steps.resolve.outputs.publish }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # resolve.sh compares the last commit of each recipe with the published one
-          fetch-depth: 0
 
       # Runs by hand and an index signed 20 hours ago or earlier sign it again
       - name: Read the age of the index
@@ -59,9 +59,28 @@ jobs:
           echo "Index age: $age seconds, stale: $stale"
           echo "stale=$stale" >>"$GITHUB_OUTPUT"
 
+  resolve:
+    name: resolve
+    needs: age
+    if: ${{ !inputs.resign-only }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      packages: ${{ steps.resolve.outputs.packages }}
+      publish: ${{ steps.resolve.outputs.publish }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # resolve.sh compares the last commit of each recipe with the published one
+          fetch-depth: 0
+
       # Contents of four releases are large, so only the runs that sign the index again read them
       - name: List the files of Debian packages
-        if: steps.age.outputs.stale == 'true'
+        if: needs.age.outputs.stale == 'true'
         run: |
           image=$(scripts/image.sh image/sid.Dockerfile)
           mkdir "$RUNNER_TEMP/conflicts"
@@ -71,7 +90,7 @@ jobs:
         id: resolve
         env:
           ALLOW_EMPTY: ${{ inputs.allow-empty }}
-          STALE: ${{ steps.age.outputs.stale }}
+          STALE: ${{ needs.age.outputs.stale }}
         run: |
           args=()
           if [[ "$ALLOW_EMPTY" == true ]]; then
@@ -301,6 +320,80 @@ jobs:
           image=$(scripts/image.sh "$DOCKERFILE")
           docker run --rm --volume "$PWD:/repo:ro" "$image" /repo/scripts/test-install.sh --uri "$URL/"
 
+  resign:
+    name: resign
+    needs: [age, deploy]
+    if: ${{ !cancelled() && (inputs.resign-only || (needs.age.outputs.stale == 'true' && needs.deploy.result != 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: apt-signing
+    permissions:
+      contents: read
+    outputs:
+      inrelease: ${{ steps.sign.outputs.inrelease }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the image
+        run: docker build --tag zsh-users-deb-build image
+
+      - name: Assemble the archive from the published packages
+        run: |
+          mkdir "$RUNNER_TEMP/debs"
+          scripts/site.sh "$URL" "$RUNNER_TEMP/debs" "$RUNNER_TEMP/site"
+          docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
+            --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/site:/site" \
+            zsh-users-deb-build /repo/scripts/index.sh /site
+
+      - name: Sign the index
+        id: sign
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          scripts/sign.sh "$RUNNER_TEMP/site"
+          echo "inrelease=$(sha256sum "$RUNNER_TEMP/site/InRelease" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: resign
+          path: ${{ runner.temp }}/site/
+
+  resign-deploy:
+    name: resign deploy
+    needs: resign
+    if: ${{ !cancelled() && needs.resign.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write # deploys the archive to GitHub Pages
+      id-token: write # deploy-pages proves the origin of the deployment with an OIDC token
+
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: resign
+
+      - name: Wait for the new index
+        env:
+          SUM: ${{ needs.resign.outputs.inrelease }}
+        run: |
+          for _ in $(seq 20); do
+            if [[ $(curl --fail --silent --show-error "$URL/InRelease" | sha256sum | cut -d' ' -f1) == "$SUM" ]]; then
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::$URL/InRelease is not the one this run deployed after 10 minutes"
+          exit 1
+
   # GitHub disables schedules after 60 days without activity in the repository
   keepalive:
     name: keepalive
@@ -319,8 +412,8 @@ jobs:
   # Once a day, with the run that signs the index again, so a failure sends one mail a day
   liveness:
     name: liveness
-    needs: resolve
-    if: needs.resolve.outputs.stale == 'true'
+    needs: age
+    if: needs.age.outputs.stale == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -342,8 +435,8 @@ jobs:
 
   key:
     name: key expiry
-    needs: resolve
-    if: needs.resolve.outputs.stale == 'true'
+    needs: age
+    if: needs.age.outputs.stale == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
