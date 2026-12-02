@@ -5,10 +5,6 @@ on:
     - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
-      allow-empty:
-        description: Start from an empty archive when none is published yet
-        type: boolean
-        default: false
       resign-only:
         description: Sign the published archive again without building
         type: boolean
@@ -44,16 +40,10 @@ jobs:
 
       - name: Read the age of the index
         id: age
-        env:
-          ALLOW_EMPTY: ${{ inputs.allow-empty }}
         run: |
-          args=()
-          if [[ "$ALLOW_EMPTY" == true ]]; then
-            args=(--allow-empty)
-          fi
-          age=$(scripts/index-age.sh "$URL" "${args[@]}")
+          age=$(scripts/index-age.sh "$URL")
           stale=false
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch || "$age" == none ]] || ((age >= 20 * 3600)); then
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] || ((age >= 20 * 3600)); then
             stale=true
           fi
           echo "Index age: $age seconds, stale: $stale"
@@ -87,13 +77,9 @@ jobs:
       - name: Compare with the archive
         id: resolve
         env:
-          ALLOW_EMPTY: ${{ inputs.allow-empty }}
           STALE: ${{ needs.age.outputs.stale }}
         run: |
           args=()
-          if [[ "$ALLOW_EMPTY" == true ]]; then
-            args+=(--allow-empty)
-          fi
           if [[ "$STALE" == true ]]; then
             args+=(--conflicts "$RUNNER_TEMP/conflicts")
           fi
@@ -171,15 +157,9 @@ jobs:
         run: docker build --tag zsh-users-deb-build image
 
       - name: Assemble the archive
-        env:
-          ALLOW_EMPTY: ${{ inputs.allow-empty }}
         run: |
-          args=()
-          if [[ "$ALLOW_EMPTY" == true ]]; then
-            args=(--allow-empty)
-          fi
           mkdir -p "$RUNNER_TEMP/debs"
-          scripts/site.sh "$URL" "$RUNNER_TEMP/debs" "$RUNNER_TEMP/site" "${args[@]}"
+          scripts/site.sh "$URL" "$RUNNER_TEMP/debs" "$RUNNER_TEMP/site"
           docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/site:/site" \
             zsh-users-deb-build /repo/scripts/index.sh /site
