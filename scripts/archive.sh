@@ -74,6 +74,18 @@ check_control() {
   fi
 }
 
+# check_paths <deb>
+# Fails unless <deb> installs files only under /usr/share.
+check_paths() {
+  local outside
+  outside=$(dpkg-deb --fsys-tarfile "$1" | tar -t |
+    awk '$0 != "./" && $0 != "./usr/" && (!/^\.\/usr\/share\// || /\/\.\.(\/|$)/)' | tr '\n' ' ')
+  if [[ -n $outside ]]; then
+    echo "archive.sh: $1 installs $outside" >&2
+    return 1
+  fi
+}
+
 # newest <version>...
 # Prints the highest of the versions in the order of dpkg.
 newest() {

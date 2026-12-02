@@ -121,6 +121,7 @@ jobs:
           # After the container exited, so no process of upstream can change the file any more
           . scripts/archive.sh
           check_control "$RUNNER_TEMP/one/$deb"
+          check_paths "$RUNNER_TEMP/one/$deb"
           built=$(dpkg-deb --field "$RUNNER_TEMP/one/$deb" Version)
           if [[ -n "$VERSION" && "$built" != "$VERSION" ]]; then
             echo "::error::$PACKAGE built as $built, and resolve.sh expected $VERSION"

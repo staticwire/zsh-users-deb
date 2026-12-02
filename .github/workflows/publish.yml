@@ -148,6 +148,17 @@ jobs:
           path: ${{ runner.temp }}/debs
           merge-multiple: true
 
+      - name: Compare the packages with the list of resolve.sh
+        if: needs.build.result == 'success'
+        env:
+          PACKAGES: ${{ needs.resolve.outputs.packages }}
+        run: |
+          if ! diff <(jq -r '.[] | "\(.package)_\(.version)_all.deb"' <<<"$PACKAGES" | LC_ALL=C sort) \
+            <(find "$RUNNER_TEMP/debs" -maxdepth 1 -name '*.deb' -printf '%f\n' | LC_ALL=C sort); then
+            echo "::error::The .deb files of the build differ from the list of resolve.sh"
+            exit 1
+          fi
+
       - name: Verify the attestations
         if: needs.build.result == 'success'
         env:
