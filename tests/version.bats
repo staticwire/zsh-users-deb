@@ -14,7 +14,7 @@ commit() {
 }
 
 sha() {
-  git -C "$repo" rev-parse --short=7 HEAD
+  git -C "$repo" rev-parse HEAD | cut -c1-7
 }
 
 @test "tagged commit with a v prefix" {
@@ -59,6 +59,16 @@ sha() {
   git -C "$repo" tag 1.0
   run scripts/version.sh "$repo" 2
   [ "$output" = "1.0+git0.$(sha)-2" ]
+}
+
+@test "seven digits of the hash when git abbreviates it longer" {
+  commit 2026-01-15T12:00:00+0000
+  git -C "$repo" tag 1.0
+  mkdir "$BATS_TEST_TMPDIR/bin"
+  printf '%s\n' '#!/usr/bin/env bash' "exec $(command -v git) \"\${@/#--short=7/--short=9}\"" >"$BATS_TEST_TMPDIR/bin/git"
+  chmod +x "$BATS_TEST_TMPDIR/bin/git"
+  PATH=$BATS_TEST_TMPDIR/bin:$PATH run scripts/version.sh "$repo" 1
+  [ "$output" = "1.0+git0.$(sha)-1" ]
 }
 
 @test "revision that is not a number from 1 fails" {
