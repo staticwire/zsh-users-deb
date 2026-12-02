@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
-# Usage: resolve.sh <url> <outdir> [--allow-empty] [--conflicts <dir>], <dir> from conflicts.sh
+# Usage: resolve.sh <url> <outdir> [--conflicts <dir>], <dir> from conflicts.sh
 # Writes <outdir>/packages.json with the packages to build: new upstream commits, and new revisions of published ones.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-url=$1 out=$2 allow_empty='' conflicts=''
+url=$1 out=$2 conflicts=''
 shift 2
 while (($# > 0)); do
   case $1 in
-    --allow-empty) allow_empty=$1 && shift ;;
     --conflicts) conflicts=$2 && shift 2 ;;
     *)
       echo "resolve.sh: unknown option $1" >&2
@@ -22,7 +21,7 @@ done
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
-fetch_index "$url" "$work" "$allow_empty"
+fetch_index "$url" "$work"
 packages_tsv "$work/Packages" >"$work/published.tsv"
 
 entries=()
