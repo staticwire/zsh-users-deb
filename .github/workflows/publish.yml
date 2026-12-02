@@ -339,3 +339,20 @@ jobs:
             exit 1
           fi
           echo "The last commit on main is $days days old"
+
+  key:
+    name: key expiry
+    needs: resolve
+    if: needs.resolve.outputs.stale == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fail 60 days before the signing subkey expires
+        run: scripts/key-expiry.sh keys/zsh-users-deb-archive-keyring.asc
