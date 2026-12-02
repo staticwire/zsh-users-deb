@@ -58,7 +58,7 @@ for recipe in "$root"/packages/*/; do
   fi
 
   clone=$work/src/$pkg
-  git clone --quiet --filter=blob:none --no-checkout "https://github.com/$(<"$recipe/upstream").git" "$clone"
+  clone --filter=blob:none --no-checkout "https://github.com/$(<"$recipe/upstream").git" "$clone"
   info=$("$root/scripts/package-version.sh" "$pkg" "$clone")
   IFS=$'\t' read -r version commit recipe_commit <<<"$info"
   upstream=${version%-1}
