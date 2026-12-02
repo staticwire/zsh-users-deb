@@ -11,7 +11,6 @@ trap 'rm -rf "$work"' EXIT
 rm -f Packages Packages.gz Release InRelease
 apt-ftparchive -c "$root/apt-ftparchive.conf" packages pool >Packages
 gzip -9nk Packages
-# Written elsewhere first: release hashes any file named Release in the directory.
 apt-ftparchive -c "$root/apt-ftparchive.conf" release . >"$work/Release"
 mv "$work/Release" Release
 cat Release

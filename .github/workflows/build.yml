@@ -1,6 +1,5 @@
 name: Build
 
-# Reusable: the attestations name this workflow as the builder, as SLSA Build L3 asks
 on:
   workflow_call:
     inputs:
@@ -35,7 +34,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: packages
 
-      # The values become paths and arguments in the build job
       - name: List the packages
         id: list
         env:
@@ -55,7 +53,6 @@ jobs:
           fi
           echo "packages=$(jq -c . <<<"$PACKAGES")" >>"$GITHUB_OUTPUT"
 
-  # Runs the build steps of upstream in a container without network, and has no secrets
   build:
     name: build (${{ matrix.package }})
     needs: matrix
@@ -74,7 +71,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # The changelog names the last commit of the recipe
           fetch-depth: 0
 
       - name: Build the image
@@ -118,7 +114,6 @@ jobs:
             exit 1
           fi
           cmp "$RUNNER_TEMP/one/$deb" "$RUNNER_TEMP/two/$deb"
-          # After the container exited, so no process of upstream can change the file any more
           . scripts/archive.sh
           check_control "$RUNNER_TEMP/one/$deb"
           check_files "$RUNNER_TEMP/one/$deb"
@@ -149,7 +144,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # Separate from build: every step of a job with id-token: write can request the OIDC token
   attest:
     name: attest
     needs: build

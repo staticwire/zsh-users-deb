@@ -53,12 +53,11 @@ show zsh-completions
 
 if [[ -n $uri ]]; then
   step "Upgrade from $uri"
-  # apt checks InRelease with the key of this repository, and the packages by their hashes in it.
   add_sources "$root/keys/zsh-users-deb-archive-keyring.asc"
   apt-get update -qq
   apt-get install -qq -y --no-install-recommends "${ours[@]}" >/dev/null
   show "${ours[@]}"
-  # shellcheck disable=SC2016 # apt expands the $(...) of the format
+  # shellcheck disable=SC2016
   mapfile -t lists < <(apt-get indextargets --format '$(IDENTIFIER) $(REPO_URI) $(FILENAME)' |
     awk -v u="${uri%/}" '{ sub("/+$", "", $2) } $1 == "Packages" && $2 == u { print $3 }')
   if ((${#lists[@]} != 1)); then
@@ -79,7 +78,6 @@ if [[ -n $uri ]]; then
       fail "$pkg is not at $newest, the newest version at $uri"
     fi
   done
-  # apt downloads as _apt
   chmod 755 "$work"
   install -d -o _apt "$work/apt"
   /usr/lib/apt/apt-helper download-file "${uri}zsh-users-deb-archive-keyring.pgp" "$work/apt/key.pgp" >/dev/null

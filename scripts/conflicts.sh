@@ -12,10 +12,9 @@ printf 'Types: deb\nURIs: http://deb.debian.org/debian\nSuites: %s\nComponents: 
   >/etc/apt/sources.list.d/debian.sources
 apt-get update -qq
 apt-get install -qq -y --no-install-recommends apt-file >/dev/null
-# apt-file adds the Contents index targets, which the next update downloads.
 apt-get update -qq
 
-# shellcheck disable=SC2016 # apt expands the $(...) of the format
+# shellcheck disable=SC2016
 mapfile -t files < <(apt-get indextargets --format '$(IDENTIFIER) $(RELEASE) $(ARCHITECTURE) $(FILENAME)' |
   awk '$1 == "Contents-deb" { print $2 " " $3 " " $4 }')
 for release in "${releases[@]}"; do

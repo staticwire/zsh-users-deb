@@ -1,10 +1,7 @@
 name: Publish
 
-# Builds the packages whose upstream or recipe changed, and deploys the archive when it has new
-# packages or its index is a day old
 on:
   schedule:
-    # Off the start of the hour, when GitHub delays scheduled runs and drops some
     - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
@@ -45,7 +42,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Runs by hand and an index signed 20 hours ago or earlier sign it again
       - name: Read the age of the index
         id: age
         env:
@@ -79,10 +75,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # resolve.sh compares the last commit of each recipe with the published one
           fetch-depth: 0
 
-      # Contents of four releases are large, so only the runs that sign the index again read them
       - name: List the files of Debian packages
         if: needs.age.outputs.stale == 'true'
         run: |
@@ -124,7 +118,6 @@ jobs:
       packages: ${{ needs.resolve.outputs.packages }}
       attest: true
 
-  # The only job with the signing key: it runs no upstream code
   site:
     name: site
     needs: [resolve, build]
@@ -224,7 +217,6 @@ jobs:
           image=$(scripts/image.sh image/sid.Dockerfile)
           docker run --rm --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/debs:/debs:ro" "$image" /repo/scripts/lint.sh /debs
 
-  # apt checks the signature with the key of this repository and installs from the signed index
   test:
     name: test (${{ matrix.name }})
     needs: site
@@ -315,7 +307,6 @@ jobs:
           name: github-pages
           path: ${{ runner.temp }}/pages
 
-      # Pages serves files through Varnish with Cache-Control: max-age=600
       - name: Wait for the new index
         run: |
           tar -xf "$RUNNER_TEMP/pages/artifact.tar" -C "$RUNNER_TEMP" ./InRelease
@@ -423,7 +414,6 @@ jobs:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
         run: curl --fail --silent --show-error --retry 3 --max-time 10 --output /dev/null "$PING_URL"
 
-  # GitHub disables schedules after 60 days without activity in the repository
   keepalive:
     name: keepalive
     runs-on: ubuntu-latest
