@@ -110,3 +110,13 @@ sha() {
 2.0.0+git0.0123456-1 2.0.0~rc1+git5.0123456-1
 EOF
 }
+
+@test "native commit dated in the future fails" {
+  mkdir "$repo/keys"
+  : >"$repo/keys/k"
+  git -C "$repo" add keys/k
+  commit "$(($(date +%s) + 86400)) +0000"
+  run scripts/package-version.sh zsh-users-deb-archive-keyring "$repo"
+  [ "$status" -eq 1 ]
+  [[ $output == *"dated in the future"* ]]
+}

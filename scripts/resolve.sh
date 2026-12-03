@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: resolve.sh <url> <outdir> [--conflicts <dir>], <dir> from conflicts.sh
-# Writes <outdir>/packages.json with the packages to build: new upstream commits, and new revisions of published ones.
+# Writes <outdir>/packages.json with the packages to build and <outdir>/failed.json with the packages it could not resolve.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -24,12 +24,11 @@ mkdir -p "$out"
 fetch_index "$url" "$work"
 packages_tsv "$work/Packages" >"$work/published.tsv"
 
-entries=()
 # add <package> <version> <commit> <revision> <reason>
 add() {
   echo "build $1 $2: $5"
-  entries+=("$(jq -cn --arg p "$1" --arg v "$2" --arg c "$3" --argjson r "$4" \
-    '{package: $p, version: $v, commit: $c, revision: $r}')")
+  jq -cn --arg p "$1" --arg v "$2" --arg c "$3" --argjson r "$4" \
+    '{package: $p, version: $v, commit: $c, revision: $r}' >>"$work/entries.jsonl"
 }
 
 # left_out_changed <clone> <deb>
@@ -43,8 +42,9 @@ left_out_changed() {
     cmp -s - <(LC_ALL=C comm -23 "$work/upstream.txt" "$work/shipped.txt")
 }
 
-for recipe in "$root"/packages/*/; do
-  pkg=$(basename "$recipe")
+# resolve_one <package>
+resolve_one() {
+  local pkg=$1 recipe=$root/packages/$1
   if [[ -f $recipe/native ]]; then
     info=$("$root/scripts/package-version.sh" "$pkg" "$root")
     IFS=$'\t' read -r version _ _ <<<"$info"
@@ -53,7 +53,7 @@ for recipe in "$root"/packages/*/; do
     else
       add "$pkg" "$version" "" 1 "new commit"
     fi
-    continue
+    return 0
   fi
 
   clone=$work/src/$pkg
@@ -66,7 +66,7 @@ for recipe in "$root"/packages/*/; do
     '$1 == p && index($2, u) == 1 && substr($2, length(u) + 1) ~ /^[0-9]+$/ { print $2 }' "$work/published.tsv")
   if ((${#same[@]} == 0)); then
     add "$pkg" "$version" "$commit" 1 "new upstream commit"
-    continue
+    return 0
   fi
   latest=$(newest "${same[@]}")
   entry=$(awk -F '\t' -v p="$pkg" -v v="$latest" '$1 == p && $2 == v' "$work/published.tsv")
@@ -81,12 +81,30 @@ for recipe in "$root"/packages/*/; do
     reason="new list of files that Debian packages install"
   else
     echo "keep $pkg $latest"
-    continue
+    return 0
   fi
   revision=$((${latest##*-} + 1))
   info=$("$root/scripts/package-version.sh" "$pkg" "$clone" "$revision")
   IFS=$'\t' read -r version _ _ <<<"$info"
   add "$pkg" "$version" "$commit" "$revision" "$reason"
+}
+
+failed=()
+: >"$work/entries.jsonl"
+for recipe in "$root"/packages/*/; do
+  pkg=$(basename "$recipe")
+  set +e
+  (
+    set -e
+    resolve_one "$pkg"
+  )
+  status=$?
+  set -e
+  if ((status != 0)); then
+    echo "resolve.sh: $pkg failed with status $status" >&2
+    failed+=("$pkg")
+  fi
 done
 
-printf '%s\n' "${entries[@]}" | jq -cs . >"$out/packages.json"
+jq -cs . "$work/entries.jsonl" >"$out/packages.json"
+jq -cn '$ARGS.positional' --args "${failed[@]}" >"$out/failed.json"
