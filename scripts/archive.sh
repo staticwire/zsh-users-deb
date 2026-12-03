@@ -143,6 +143,22 @@ check_deb() {
   check_files "$1" "$pkg"
 }
 
+check_recipe_control() {
+  local pkg version size
+  pkg=$(dpkg-deb --field "$1" Package) || return 1
+  version=$(dpkg-deb --field "$1" Version) || return 1
+  size=$(dpkg-deb --field "$1" Installed-Size) || return 1
+  if [[ ! $version =~ ^[0-9][A-Za-z0-9.+~-]*$ || ! $size =~ ^[0-9]+$ ]] ||
+    ! diff <(awk -v v="$version" -v s="$size" '
+      { print }
+      /^Package:/ { print "Version: " v }
+      /^Maintainer:/ { print "Installed-Size: " s }
+    ' "$archive_root/packages/$pkg/control") <(dpkg-deb --info "$1" control) >&2; then
+    echo "archive.sh: the control of $1 differs from packages/$pkg/control" >&2
+    return 1
+  fi
+}
+
 # newest <version>...
 # Prints the highest of the versions in the order of dpkg.
 newest() {

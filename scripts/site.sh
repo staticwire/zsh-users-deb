@@ -42,7 +42,7 @@ refuse() {
 }
 
 for deb in "$debs"/*.deb; do
-  if ! check_deb "$deb"; then
+  if ! check_deb "$deb" || ! check_recipe_control "$deb"; then
     refuse "$deb"
     continue
   fi

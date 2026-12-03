@@ -8,17 +8,16 @@ setup() {
   PATH=$BATS_TEST_TMPDIR/bin:$PATH
   # shellcheck source=scripts/archive.sh
   . scripts/archive.sh
+  # shellcheck source=scripts/deb.sh
+  . scripts/deb.sh
 }
 
-# deb <package> <file>
+# deb <package> <file> [<control>]
 deb() {
   local root=$BATS_TEST_TMPDIR/root-$1
-  mkdir -p "$root/DEBIAN" "$root/${2%/*}"
+  mkdir -p "$root/DEBIAN" "$root/${2%/*}" "$root/usr/share/doc/$1"
   : >"$root/$2"
-  (cd "$root" && md5sum "$2" >DEBIAN/md5sums)
-  printf '%s\n' "Package: $1" 'Version: 1' 'Architecture: all' 'Maintainer: t <t@example.invalid>' 'Description: t' \
-    >"$root/DEBIAN/control"
-  dpkg-deb --root-owner-group --build "$root" "$BATS_TEST_TMPDIR/debs/$1_1_all.deb" >/dev/null
+  SOURCE_DATE_EPOCH=0 assemble_deb "$root" "${3:-packages/$1/control}" 1 "$BATS_TEST_TMPDIR/debs/$1_1_all.deb" >/dev/null
 }
 
 site() {
@@ -50,7 +49,9 @@ site() {
 }
 
 @test "check_deb refuses a package without a recipe" {
-  deb zsh-foo usr/share/zsh-foo/f
+  printf '%s\n' 'Package: zsh-foo' 'Architecture: all' 'Maintainer: t <t@example.invalid>' 'Description: t' \
+    >"$BATS_TEST_TMPDIR/control"
+  deb zsh-foo usr/share/zsh-foo/f "$BATS_TEST_TMPDIR/control"
   run check_deb "$BATS_TEST_TMPDIR/debs/zsh-foo_1_all.deb"
   [ "$status" -eq 1 ]
   [[ $output == *"holds zsh-foo 1"* ]]
@@ -62,4 +63,25 @@ site() {
   run check_deb "$BATS_TEST_TMPDIR/debs/zsh-antigen_2_all.deb"
   [ "$status" -eq 1 ]
   [[ $output == *"holds zsh-antigen 1"* ]]
+}
+
+@test "check_recipe_control accepts what assemble_deb builds from each recipe" {
+  for recipe in packages/*/; do
+    pkg=$(basename "$recipe")
+    deb "$pkg" "usr/share/$pkg/f"
+    check_recipe_control "$BATS_TEST_TMPDIR/debs/${pkg}_1_all.deb"
+  done
+}
+
+@test "site.sh with --skipped records a package with a field its recipe lacks" {
+  deb zsh-autosuggestions usr/share/zsh-autosuggestions/f
+  cp packages/zsh-completions/control "$BATS_TEST_TMPDIR/control"
+  echo 'Pre-Depends: sudo' >>"$BATS_TEST_TMPDIR/control"
+  deb zsh-completions usr/share/zsh-completions/f "$BATS_TEST_TMPDIR/control"
+  site --skipped "$BATS_TEST_TMPDIR/skipped"
+  [ "$status" -eq 0 ]
+  [ -f "$BATS_TEST_TMPDIR/site/pool/zsh-autosuggestions_1_all.deb" ]
+  [ ! -e "$BATS_TEST_TMPDIR/site/pool/zsh-completions_1_all.deb" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/skipped")" = zsh-completions ]
+  [[ $output == *"> Pre-Depends: sudo"* ]]
 }
