@@ -1,0 +1,87 @@
+name: Sign
+
+on:
+  workflow_call:
+    inputs:
+      site:
+        description: Name of the artifact that holds site.tar, the assembled archive
+        type: string
+        required: true
+      sha256:
+        description: SHA256 of site.tar
+        type: string
+        required: true
+      pages:
+        description: Name of the Pages artifact to upload
+        type: string
+        required: true
+    outputs:
+      inrelease:
+        description: SHA256 of the signed InRelease
+        value: ${{ jobs.sign.outputs.inrelease }}
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sign:
+    name: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: apt-signing
+    permissions:
+      contents: read
+      attestations: read # gh attestation verify reads them
+    outputs:
+      inrelease: ${{ steps.sign.outputs.inrelease }}
+
+    steps:
+      - name: Check that main is at this commit
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          head=$(git ls-remote "https://github.com/$REPO" refs/heads/main | cut -f1)
+          if [[ $head != "$GITHUB_SHA" ]]; then
+            echo "::error::main is at $head, and this run is of $GITHUB_SHA"
+            exit 1
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.site }}
+          path: ${{ runner.temp }}/download
+
+      - name: Check the archive
+        env:
+          SUM: ${{ inputs.sha256 }}
+        run: |
+          sha256sum --check --strict <<<"$SUM  $RUNNER_TEMP/download/site.tar"
+          scripts/check-site.sh "$RUNNER_TEMP/download/site.tar" "$RUNNER_TEMP/site"
+
+      - name: Verify the attestations of the packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          scripts/attestations.sh "$REPO" "" "$RUNNER_TEMP"/site/pool/*.deb
+
+      - name: Sign the index
+        id: sign
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          scripts/sign.sh "$RUNNER_TEMP/site"
+          echo "inrelease=$(sha256sum "$RUNNER_TEMP/site/InRelease" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          name: ${{ inputs.pages }}
+          path: ${{ runner.temp }}/site/
