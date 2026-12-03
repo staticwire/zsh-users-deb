@@ -186,6 +186,8 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/site:/site" \
             zsh-users-deb-build /repo/scripts/index.sh /site
+          tar -C "$RUNNER_TEMP/site" -cf "$RUNNER_TEMP/site.tar" .
+          scripts/check-site.sh "$RUNNER_TEMP/site.tar" "$RUNNER_TEMP/checked"
           APT_SIGNING_KEY=$(<"$RUNNER_TEMP/subkey.asc") scripts/sign.sh "$RUNNER_TEMP/site"
 
       - name: Install from the archive

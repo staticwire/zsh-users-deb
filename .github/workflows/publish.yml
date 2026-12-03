@@ -114,25 +114,15 @@ jobs:
     if: ${{ !cancelled() && needs.resolve.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: apt-signing
     permissions:
       contents: read
       attestations: read # gh attestation verify reads them
     outputs:
       publish: ${{ steps.assemble.outputs.publish }}
       failed: ${{ steps.assemble.outputs.failed }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
 
     steps:
-      - name: Check that main is at this commit
-        env:
-          REPO: ${{ github.repository }}
-        run: |
-          head=$(git ls-remote "https://github.com/$REPO" refs/heads/main | cut -f1)
-          if [[ $head != "$GITHUB_SHA" ]]; then
-            echo "::error::main is at $head, and this run is of $GITHUB_SHA"
-            exit 1
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -187,36 +177,38 @@ jobs:
             --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/site:/site" \
             zsh-users-deb-build /repo/scripts/index.sh /site
 
-      - name: Verify the attestations of the published packages
+      - name: Pack the archive
+        id: pack
         if: steps.assemble.outputs.publish == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
         run: |
-          shopt -s nullglob
-          kept=()
-          for deb in "$RUNNER_TEMP"/site/pool/*.deb; do
-            if ! cmp -s "$deb" "$RUNNER_TEMP/debs/${deb##*/}"; then
-              kept+=("$deb")
-            fi
-          done
-          scripts/attestations.sh "$REPO" "" "${kept[@]}"
+          tar -C "$RUNNER_TEMP/site" -cf "$RUNNER_TEMP/site.tar" .
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/site.tar" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
 
-      - name: Sign the index
-        if: steps.assemble.outputs.publish == 'true'
-        env:
-          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
-        run: scripts/sign.sh "$RUNNER_TEMP/site"
-
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.assemble.outputs.publish == 'true'
         with:
-          path: ${{ runner.temp }}/site/
+          name: site
+          path: ${{ runner.temp }}/site.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    name: sign
+    needs: site
+    if: ${{ !cancelled() && needs.site.result == 'success' && needs.site.outputs.publish == 'true' }}
+    uses: ./.github/workflows/sign.yml # zizmor: ignore[self-repository] the signing workflow of this commit checks what it signs
+    permissions:
+      contents: read
+      attestations: read # gh attestation verify of sign.yml reads them
+    with:
+      site: site
+      sha256: ${{ needs.site.outputs.sha256 }}
+      pages: github-pages
 
   test:
     name: test (${{ matrix.name }})
-    needs: site
-    if: ${{ !cancelled() && needs.site.result == 'success' && needs.site.outputs.publish == 'true' }}
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -328,24 +320,12 @@ jobs:
     if: ${{ !cancelled() && (inputs.resign-only || (needs.age.outputs.stale == 'true' && needs.deploy.result != 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: apt-signing
     permissions:
       contents: read
-      attestations: read # gh attestation verify reads them
     outputs:
-      inrelease: ${{ steps.sign.outputs.inrelease }}
+      sha256: ${{ steps.pack.outputs.sha256 }}
 
     steps:
-      - name: Check that main is at this commit
-        env:
-          REPO: ${{ github.repository }}
-        run: |
-          head=$(git ls-remote "https://github.com/$REPO" refs/heads/main | cut -f1)
-          if [[ $head != "$GITHUB_SHA" ]]; then
-            echo "::error::main is at $head, and this run is of $GITHUB_SHA"
-            exit 1
-          fi
-
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -361,31 +341,36 @@ jobs:
             --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/site:/site" \
             zsh-users-deb-build /repo/scripts/index.sh /site
 
-      - name: Verify the attestations of the published packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
+      - name: Pack the archive
+        id: pack
         run: |
-          shopt -s nullglob
-          scripts/attestations.sh "$REPO" "" "$RUNNER_TEMP"/site/pool/*.deb
+          tar -C "$RUNNER_TEMP/site" -cf "$RUNNER_TEMP/site.tar" .
+          echo "sha256=$(sha256sum "$RUNNER_TEMP/site.tar" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
 
-      - name: Sign the index
-        id: sign
-        env:
-          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
-        run: |
-          scripts/sign.sh "$RUNNER_TEMP/site"
-          echo "inrelease=$(sha256sum "$RUNNER_TEMP/site/InRelease" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
-
-      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: resign
-          path: ${{ runner.temp }}/site/
+          name: resign-site
+          path: ${{ runner.temp }}/site.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  resign-sign:
+    name: resign sign
+    needs: resign
+    if: ${{ !cancelled() && needs.resign.result == 'success' }}
+    uses: ./.github/workflows/sign.yml # zizmor: ignore[self-repository] the signing workflow of this commit checks what it signs
+    permissions:
+      contents: read
+      attestations: read # gh attestation verify of sign.yml reads them
+    with:
+      site: resign-site
+      sha256: ${{ needs.resign.outputs.sha256 }}
+      pages: resign
 
   resign-deploy:
     name: resign deploy
-    needs: resign
-    if: ${{ !cancelled() && needs.resign.result == 'success' }}
+    needs: resign-sign
+    if: ${{ !cancelled() && needs.resign-sign.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -404,7 +389,7 @@ jobs:
 
       - name: Wait for the new index
         env:
-          SUM: ${{ needs.resign.outputs.inrelease }}
+          SUM: ${{ needs.resign-sign.outputs.inrelease }}
         run: |
           for _ in $(seq 20); do
             if [[ $(curl --fail --silent --show-error "$URL/InRelease" | sha256sum | cut -d' ' -f1) == "$SUM" ]]; then
@@ -437,7 +422,7 @@ jobs:
 
   heartbeat:
     name: heartbeat
-    needs: [age, resolve, build, site, test, deploy, smoke, resign, resign-deploy, failures, keepalive, key]
+    needs: [age, resolve, build, site, sign, test, deploy, smoke, resign, resign-sign, resign-deploy, failures, keepalive, key]
     if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || needs.smoke.result == 'success' || needs.resign-deploy.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
