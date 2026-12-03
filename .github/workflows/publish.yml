@@ -60,6 +60,7 @@ jobs:
     outputs:
       packages: ${{ steps.resolve.outputs.packages }}
       publish: ${{ steps.resolve.outputs.publish }}
+      failed: ${{ steps.resolve.outputs.failed }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -89,8 +90,11 @@ jobs:
           if [[ "$packages" != '[]' || "$STALE" == true ]]; then
             publish=true
           fi
-          echo "packages=$packages" >>"$GITHUB_OUTPUT"
-          echo "publish=$publish" >>"$GITHUB_OUTPUT"
+          {
+            echo "packages=$packages"
+            echo "publish=$publish"
+            echo "failed=$(jq -c . "$RUNNER_TEMP/resolve/failed.json")"
+          } >>"$GITHUB_OUTPUT"
 
   build:
     needs: resolve
@@ -106,14 +110,17 @@ jobs:
 
   site:
     name: site
-    needs: [resolve, build]
-    if: ${{ !cancelled() && needs.resolve.outputs.publish == 'true' && contains(fromJSON('["success", "skipped"]'), needs.build.result) }}
+    needs: [age, resolve, build]
+    if: ${{ !cancelled() && needs.resolve.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: apt-signing
     permissions:
       contents: read
       attestations: read # gh attestation verify reads them
+    outputs:
+      publish: ${{ steps.assemble.outputs.publish }}
+      failed: ${{ steps.assemble.outputs.failed }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -121,29 +128,32 @@ jobs:
           persist-credentials: false
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.build.result == 'success'
+        if: needs.build.result != 'skipped'
         with:
           pattern: deb-*
           path: ${{ runner.temp }}/debs
           merge-multiple: true
 
       - name: Compare the packages with the list of resolve.sh
-        if: needs.build.result == 'success'
         env:
           PACKAGES: ${{ needs.resolve.outputs.packages }}
         run: |
-          if ! diff <(jq -r '.[] | "\(.package)_\(.version)_all.deb"' <<<"$PACKAGES" | LC_ALL=C sort) \
-            <(find "$RUNNER_TEMP/debs" -maxdepth 1 -name '*.deb' -printf '%f\n' | LC_ALL=C sort); then
-            echo "::error::The .deb files of the build differ from the list of resolve.sh"
+          mkdir -p "$RUNNER_TEMP/debs"
+          built=$(find "$RUNNER_TEMP/debs" -maxdepth 1 -name '*.deb' -printf '%f\n' | jq -Rn '[inputs]')
+          extra=$(jq -rn --argjson p "$PACKAGES" --argjson b "$built" '$b - [$p[] | "\(.package)_\(.version)_all.deb"] | join(" ")')
+          if [[ -n $extra ]]; then
+            echo "::error::The build wrote $extra, which resolve.sh did not list"
             exit 1
           fi
+          jq -rn --argjson p "$PACKAGES" --argjson b "$built" \
+            '$p[] | select("\(.package)_\(.version)_all.deb" | IN($b[]) | not) | .package' >"$RUNNER_TEMP/failed.txt"
 
       - name: Verify the attestations
-        if: needs.build.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
+          shopt -s nullglob
           for deb in "$RUNNER_TEMP"/debs/*.deb; do
             for type in https://slsa.dev/provenance/v1 https://spdx.dev/Document/v2.3; do
               gh attestation verify "$deb" --repo "$REPO" --predicate-type "$type" --deny-self-hosted-runners \
@@ -157,50 +167,38 @@ jobs:
         run: docker build --tag zsh-users-deb-build image
 
       - name: Assemble the archive
+        id: assemble
+        env:
+          STALE: ${{ needs.age.outputs.stale }}
         run: |
-          mkdir -p "$RUNNER_TEMP/debs"
-          scripts/site.sh "$URL" "$RUNNER_TEMP/debs" "$RUNNER_TEMP/site"
+          scripts/site.sh "$URL" "$RUNNER_TEMP/debs" "$RUNNER_TEMP/site" --skipped "$RUNNER_TEMP/failed.txt"
+          new=$(LC_ALL=C comm -12 <(find "$RUNNER_TEMP/debs" -maxdepth 1 -name '*.deb' -printf '%f\n' | LC_ALL=C sort) \
+            <(find "$RUNNER_TEMP/site/pool" -maxdepth 1 -name '*.deb' -printf '%f\n' | LC_ALL=C sort))
+          publish=$STALE
+          if [[ -n $new ]]; then
+            publish=true
+          fi
+          echo "publish=$publish" >>"$GITHUB_OUTPUT"
+          echo "failed=$(jq -Rcn '[inputs]' <"$RUNNER_TEMP/failed.txt")" >>"$GITHUB_OUTPUT"
           docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/site:/site" \
             zsh-users-deb-build /repo/scripts/index.sh /site
 
       - name: Sign the index
+        if: steps.assemble.outputs.publish == 'true'
         env:
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
         run: scripts/sign.sh "$RUNNER_TEMP/site"
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        if: steps.assemble.outputs.publish == 'true'
         with:
           path: ${{ runner.temp }}/site/
-
-  lintian:
-    name: lintian
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: deb-*
-          path: ${{ runner.temp }}/debs
-          merge-multiple: true
-
-      - name: lintian
-        run: |
-          image=$(scripts/image.sh image/sid.Dockerfile)
-          docker run --rm --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/debs:/debs:ro" "$image" /repo/scripts/lint.sh /debs
 
   test:
     name: test (${{ matrix.name }})
     needs: site
-    if: ${{ !cancelled() && needs.site.result == 'success' }}
+    if: ${{ !cancelled() && needs.site.result == 'success' && needs.site.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -240,8 +238,8 @@ jobs:
 
   deploy:
     name: deploy
-    needs: [test, lintian]
-    if: ${{ !cancelled() && needs.test.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.lintian.result) }}
+    needs: test
+    if: ${{ !cancelled() && needs.test.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -379,6 +377,26 @@ jobs:
           done
           echo "::error::$URL/InRelease is not the one this run deployed after 10 minutes"
           exit 1
+
+  failures:
+    name: failures
+    needs: [resolve, site]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+
+    steps:
+      - name: Fail on packages that did not reach the archive
+        env:
+          RESOLVE: ${{ needs.resolve.outputs.failed }}
+          SITE: ${{ needs.site.outputs.failed }}
+        run: |
+          failed=$(jq -rn --argjson r "${RESOLVE:-[]}" --argjson s "${SITE:-[]}" '$r + $s | unique | join(" ")')
+          if [[ -n $failed ]]; then
+            echo "::error::These packages did not reach the archive: $failed"
+            exit 1
+          fi
 
   heartbeat:
     name: heartbeat

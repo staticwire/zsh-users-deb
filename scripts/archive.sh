@@ -90,7 +90,7 @@ check_files() {
         !($6 ~ /^\.\/(usr\/(share\/(doc\/|lintian\/(overrides\/)?)?)?)?$/ || $6 == "./usr/share/lintian/overrides/" pkg ||
           under("./usr/share/" pkg "/") || under("./usr/share/doc/" pkg "/") || (extra != "" && $6 ~ extra))' <<<"$numeric"
     awk '$2 != "root/root"' <<<"$names"
-  )
+  ) || return 1
   if [[ -z $numeric || -n $bad ]]; then
     echo "archive.sh: $1 holds ${bad//$'\n'/ }" >&2
     return 1

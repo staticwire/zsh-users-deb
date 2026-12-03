@@ -19,6 +19,10 @@ if [[ -f $recipe/native ]]; then
     echo "package-version.sh: no commit touches ${paths[*]} in $clone" >&2
     exit 1
   fi
+  if (($(git -C "$clone" show -s --format=%ct "$commit") > $(date +%s))); then
+    echo "package-version.sh: commit $commit is dated in the future" >&2
+    exit 1
+  fi
   version=$(TZ=UTC0 git -C "$clone" show -s --format=%cd --date=format-local:%Y.%m.%d.%H%M%S "$commit")
   printf '%s\t%s\t%s\n' "$version" "$commit" "$commit"
   exit 0
