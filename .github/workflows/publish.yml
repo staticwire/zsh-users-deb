@@ -204,6 +204,8 @@ jobs:
       site: site
       sha256: ${{ needs.site.outputs.sha256 }}
       pages: github-pages
+    secrets:
+      APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
 
   test:
     name: test (${{ matrix.name }})
@@ -366,6 +368,8 @@ jobs:
       site: resign-site
       sha256: ${{ needs.resign.outputs.sha256 }}
       pages: resign
+    secrets:
+      APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
 
   resign-deploy:
     name: resign deploy
