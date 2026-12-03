@@ -27,14 +27,69 @@ stage() {
 
 check_built() {
   dpkg-deb --root-owner-group --build "$root" "$BATS_TEST_TMPDIR/t.deb" >/dev/null
-  run check_files "$BATS_TEST_TMPDIR/t.deb"
+  run check_files "$BATS_TEST_TMPDIR/t.deb" "${1:-t}"
 }
 
-@test "check_files accepts files under /usr/share" {
+@test "check_files accepts the directories of its package" {
   stage
+  mkdir -p "$root/usr/share/doc/t" "$root/usr/share/lintian/overrides"
   : >"$root/usr/share/t/f"
+  : >"$root/usr/share/doc/t/copyright"
+  : >"$root/usr/share/lintian/overrides/t"
   check_built
   [ "$status" -eq 0 ]
+}
+
+@test "check_files refuses another directory under /usr/share" {
+  stage
+  mkdir -p "$root/usr/share/pam-configs"
+  : >"$root/usr/share/pam-configs/t"
+  check_built
+  [ "$status" -eq 1 ]
+  [[ $output == *"./usr/share/pam-configs/t"* ]]
+}
+
+@test "check_files refuses the directory of another package" {
+  stage
+  mkdir -p "$root/usr/share/u"
+  : >"$root/usr/share/u/f"
+  check_built
+  [ "$status" -eq 1 ]
+  [[ $output == *"./usr/share/u/f"* ]]
+}
+
+@test "check_files accepts vendor completions of zsh-completions alone" {
+  stage
+  rmdir "$root/usr/share/t"
+  mkdir -p "$root/usr/share/zsh/vendor-completions"
+  : >"$root/usr/share/zsh/vendor-completions/_t"
+  check_built zsh-completions
+  [ "$status" -eq 0 ]
+  check_built
+  [ "$status" -eq 1 ]
+  [[ $output == *"./usr/share/zsh/vendor-completions/_t"* ]]
+}
+
+@test "check_files refuses a directory in vendor completions" {
+  stage
+  rmdir "$root/usr/share/t"
+  mkdir -p "$root/usr/share/zsh/vendor-completions/_t"
+  : >"$root/usr/share/zsh/vendor-completions/_t/f"
+  check_built zsh-completions
+  [ "$status" -eq 1 ]
+  [[ $output == *"./usr/share/zsh/vendor-completions/_t/"* ]]
+}
+
+@test "check_files accepts the keyring of the keyring package alone" {
+  stage
+  rmdir "$root/usr/share/t"
+  mkdir -p "$root/usr/share/keyrings"
+  : >"$root/usr/share/keyrings/zsh-users-deb-archive-keyring.pgp"
+  check_built zsh-users-deb-archive-keyring
+  [ "$status" -eq 0 ]
+  check_built
+  [ "$status" -eq 1 ]
+  [[ $output == *"./usr/share/keyrings/zsh-users-deb-archive-keyring.pgp"* ]]
 }
 
 @test "check_files refuses a file outside /usr/share" {
