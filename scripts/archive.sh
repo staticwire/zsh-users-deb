@@ -3,6 +3,7 @@
 # keys/, every other file by its SHA256 in InRelease or Packages.
 
 archive_key=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/keys/zsh-users-deb-archive-keyring.asc
+withdrawn_list=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/withdrawn
 
 # fetch_index <url> <dir> [--allow-empty]
 # Writes <dir>/Packages, empty with --allow-empty when <url> has no archive.
@@ -59,6 +60,26 @@ packages_tsv() {
       }
       print p "\t" v "\t" f "\t" s
     }' "$1"
+}
+
+# withdrawn <package> <version>
+# Succeeds when the file withdrawn has the line <package> <version>.
+withdrawn() {
+  [[ -f $withdrawn_list ]] &&
+    awk -v p="$1" -v v="$2" 'NF == 2 && $1 == p && $2 == v { f = 1 } END { exit !f }' "$withdrawn_list"
+}
+
+# drop_withdrawn <tsv>
+# Prints the lines of <tsv>, from packages_tsv, whose package and version the file withdrawn does not list.
+drop_withdrawn() {
+  local pkg version rest
+  while IFS=$'\t' read -r pkg version rest; do
+    if withdrawn "$pkg" "$version"; then
+      echo "withdrawn $pkg $version" >&2
+    else
+      printf '%s\t%s\t%s\n' "$pkg" "$version" "$rest"
+    fi
+  done <"$1"
 }
 
 # check_control <deb>
