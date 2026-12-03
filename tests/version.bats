@@ -112,11 +112,13 @@ EOF
 }
 
 @test "native commit dated in the future fails" {
-  mkdir "$repo/keys"
+  mkdir -p "$repo/scripts" "$repo/packages/k" "$repo/keys"
+  cp scripts/package-version.sh "$repo/scripts/"
+  echo keys >"$repo/packages/k/native"
   : >"$repo/keys/k"
-  git -C "$repo" add keys/k
+  git -C "$repo" add .
   commit "$(($(date +%s) + 86400)) +0000"
-  run scripts/package-version.sh zsh-users-deb-archive-keyring "$repo"
+  run "$repo/scripts/package-version.sh" k "$repo"
   [ "$status" -eq 1 ]
   [[ $output == *"dated in the future"* ]]
 }
