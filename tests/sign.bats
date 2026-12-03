@@ -16,7 +16,7 @@ teardown() {
 }
 
 make_key() {
-  gpg --batch --quiet --passphrase '' --quick-generate-key "test $1 <test@example.invalid>" ed25519 cert 10y
+  gpg --batch --quiet --passphrase '' --quick-generate-key "test $1 <test@example.invalid>" ed25519 cert "${3:-10y}"
   primary=$(gpg --batch --with-colons --list-keys "test $1" | awk -F: '$1 == "fpr" { print $10; exit }')
   gpg --batch --quiet --passphrase '' --quick-add-key "$primary" ed25519 sign "$2"
   sub=$(gpg --batch --with-colons --list-keys "$primary" |
@@ -164,6 +164,40 @@ EOF
   run scripts/key-expiry.sh "$ARCHIVE_KEY"
   [ "$status" -eq 1 ]
   [[ $output == *"in 29 days"* || $output == *"in 30 days"* ]]
+}
+
+@test "key-expiry.sh fails 30 days before the primary key expires" {
+  make_key a 1y 20d
+  export_public "$primary"
+  run scripts/key-expiry.sh "$ARCHIVE_KEY"
+  [ "$status" -eq 1 ]
+  [[ $output == *"the primary key"*"renew it"* ]]
+}
+
+@test "key-expiry.sh passes a new signing subkey beside one with a month left" {
+  make_key a 30d
+  gpg --batch --quiet --passphrase '' --quick-add-key "$primary" ed25519 sign 1y
+  export_public "$primary"
+  run scripts/key-expiry.sh "$ARCHIVE_KEY"
+  [ "$status" -eq 0 ]
+}
+
+@test "key-expiry.sh fails 14 days before the older of two signing subkeys expires" {
+  make_key a 10d
+  gpg --batch --quiet --passphrase '' --quick-add-key "$primary" ed25519 sign 1y
+  export_public "$primary"
+  run scripts/key-expiry.sh "$ARCHIVE_KEY"
+  [ "$status" -eq 1 ]
+  [[ $output == *"subkey $sub "*"revoke this one"* ]]
+}
+
+@test "key-expiry.sh passes once the older signing subkey is revoked" {
+  make_key a 10d
+  gpg --batch --quiet --passphrase '' --quick-add-key "$primary" ed25519 sign 1y
+  revoke_subkey
+  export_public "$primary"
+  run scripts/key-expiry.sh "$ARCHIVE_KEY"
+  [ "$status" -eq 0 ]
 }
 
 @test "key-expiry.sh fails without a usable signing subkey" {
