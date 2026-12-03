@@ -38,7 +38,7 @@ revoke_subkey() {
 }
 
 serve_index() {
-  printf 'Package: p\n' >"$site/Packages"
+  printf '%s\n' "${@:-Package: p}" >"$site/Packages"
   printf 'SHA256:\n %s %s Packages\n' "$(sha256sum "$site/Packages" | cut -d' ' -f1)" "$(wc -c <"$site/Packages")" \
     >"$site/Release"
   scripts/sign.sh "$site" >/dev/null
@@ -131,6 +131,24 @@ EOF
   [ "$status" -eq 1 ]
   [[ $output == *"not a good signature"* ]]
   [ ! -e "$BATS_TEST_TMPDIR/out/Packages" ]
+}
+
+@test "site.sh refuses a version that does not sort above the published one" {
+  command -v dpkg-deb >/dev/null || skip "dpkg-deb is not installed"
+  make_key a 1y
+  export_public "$primary"
+  export_secret_subkey
+  serve_index 'Package: zsh-autosuggestions' 'Version: 2' 'Filename: pool/zsh-autosuggestions_2_all.deb' \
+    "SHA256: $(printf '%064d' 0)"
+  # shellcheck source=scripts/deb.sh
+  . scripts/deb.sh
+  root=$BATS_TEST_TMPDIR/root
+  mkdir -p "$root/DEBIAN" "$root/usr/share/doc/zsh-autosuggestions" "$BATS_TEST_TMPDIR/debs"
+  SOURCE_DATE_EPOCH=0 assemble_deb "$root" packages/zsh-autosuggestions/control 1 \
+    "$BATS_TEST_TMPDIR/debs/zsh-autosuggestions_1_all.deb" >/dev/null
+  run scripts/site.sh https://example.invalid "$BATS_TEST_TMPDIR/debs" "$BATS_TEST_TMPDIR/out"
+  [ "$status" -eq 1 ]
+  [[ $output == *"does not sort above the published 2"* ]]
 }
 
 @test "key-expiry.sh passes a signing subkey with a year left" {
