@@ -34,6 +34,7 @@ drop_withdrawn "$work/index.tsv" >"$work/published.tsv"
 refuse() {
   local file=${1##*/}
   if [[ -z $skipped ]]; then
+    echo "site.sh: refused $file" >&2
     exit 1
   fi
   echo "site.sh: skipped $file" >&2
@@ -41,22 +42,13 @@ refuse() {
 }
 
 for deb in "$debs"/*.deb; do
-  if ! check_control "$deb"; then
+  if ! check_deb "$deb"; then
     refuse "$deb"
     continue
   fi
   pkg=$(dpkg-deb --field "$deb" Package)
   version=$(dpkg-deb --field "$deb" Version)
-  name=${pkg}_${version}_all.deb
-  if [[ ${deb##*/} != "$name" || ! -d $root/packages/$pkg ]]; then
-    echo "site.sh: $deb holds $pkg $version" >&2
-    refuse "$deb"
-    continue
-  fi
-  if ! check_files "$deb" "$pkg"; then
-    refuse "$deb"
-    continue
-  fi
+  name=${deb##*/}
   if grep -q "^$pkg"$'\t' "$work/new.tsv"; then
     echo "site.sh: $debs holds more than one $pkg" >&2
     exit 1
@@ -91,6 +83,12 @@ for pkg in "${names[@]}"; do
     if [[ -n $entry ]]; then
       IFS=$'\t' read -r _ _ file sum <<<"$entry"
       fetch_file "$url/$file" "$sum" "$site/$file"
+      if [[ $file != "pool/${pkg}_${top}_all.deb" ]] || ! check_deb "$site/$file"; then
+        echo "site.sh: the index lists $file as $pkg $top" >&2
+        rm "$site/$file"
+        refuse "$site/$file"
+        continue
+      fi
       echo "keep $pkg $top"
     fi
   done

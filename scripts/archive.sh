@@ -2,13 +2,14 @@
 # Helpers that read the published archive: InRelease checked with the key in
 # keys/, every other file by its SHA256 in InRelease or Packages.
 
-archive_key=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/keys/zsh-users-deb-archive-keyring.asc
-withdrawn_list=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/withdrawn
+archive_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+archive_key=${ARCHIVE_KEY:-$archive_root/keys/zsh-users-deb-archive-keyring.asc}
+withdrawn_list=$archive_root/withdrawn
 
 # fetch_index <url> <dir> [--allow-empty]
 # Writes <dir>/Packages, empty with --allow-empty when <url> has no archive.
 fetch_index() {
-  local url=$1 dir=$2 allow_empty=${3:-} code sum
+  local url=$1 dir=$2 allow_empty=${3:-} code sum home subkeys status signers
   code=$(curl --silent --show-error --proto '=https' --tlsv1.2 --retry 3 --retry-connrefused --max-time 60 \
     --output "$dir/InRelease" --write-out '%{http_code}' "$url/InRelease")
   if [[ $code == 404 && $allow_empty == --allow-empty ]]; then
@@ -21,8 +22,18 @@ fetch_index() {
     return 1
   fi
 
-  gpg --batch --no-options --homedir "$(mktemp -d)" --dearmor --output "$dir/keyring.gpg" "$archive_key"
-  gpgv --quiet --keyring "$dir/keyring.gpg" --output "$dir/Release" "$dir/InRelease"
+  home=$(mktemp -d)
+  gpg --batch --no-options --homedir "$home" --dearmor --output "$dir/keyring.gpg" "$archive_key"
+  subkeys=$(gpg --batch --quiet --no-options --homedir "$home" --show-keys --with-colons --fixed-list-mode "$archive_key" |
+    awk -F: '$1 == "sub" { s = ($2 !~ /[rei]/ && $12 ~ /s/); next } $1 == "fpr" && s { print $10; s = 0 }')
+  status=$(gpgv --quiet --status-fd 1 --keyring "$dir/keyring.gpg" --output "$dir/Release" "$dir/InRelease") || status=''
+  signers=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $3 }' <<<"$status")
+  if [[ -z $signers || -z $subkeys ]] || grep -qE '^\[GNUPG:\] (EXPKEYSIG|REVKEYSIG|EXPSIG|BADSIG|ERRSIG) ' <<<"$status" ||
+    grep -qvxF -f <(printf '%s\n' "$subkeys") <<<"$signers"; then
+    echo "archive.sh: InRelease of $url is not a good signature of a usable subkey in $archive_key" >&2
+    printf '%s\n' "$status" >&2
+    return 1
+  fi
   sum=$(awk '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == "Packages" { print $1 }' "$dir/Release")
   if [[ ! $sum =~ ^[0-9a-f]{64}$ ]]; then
     echo "archive.sh: InRelease of $url lists no SHA256 of Packages" >&2
@@ -116,6 +127,20 @@ check_files() {
     echo "archive.sh: $1 holds ${bad//$'\n'/ }" >&2
     return 1
   fi
+}
+
+# check_deb <deb>
+# Fails unless <deb> passes check_control and check_files and is named after its Package and Version, of a recipe in packages/.
+check_deb() {
+  local pkg version
+  check_control "$1" || return 1
+  pkg=$(dpkg-deb --field "$1" Package) || return 1
+  version=$(dpkg-deb --field "$1" Version) || return 1
+  if [[ ! $pkg =~ ^[a-z0-9][a-z0-9.+-]+$ || ${1##*/} != "${pkg}_${version}_all.deb" || ! -d $archive_root/packages/$pkg ]]; then
+    echo "archive.sh: $1 holds $pkg $version" >&2
+    return 1
+  fi
+  check_files "$1" "$pkg"
 }
 
 # newest <version>...
