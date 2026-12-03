@@ -35,7 +35,11 @@ Download the key to the path that the keyring package owns:
 sudo curl -fsSL -o /usr/share/keyrings/zsh-users-deb-archive-keyring.pgp https://staticwire.github.io/zsh-users-deb/zsh-users-deb-archive-keyring.pgp
 ```
 
-`gpg --show-keys /usr/share/keyrings/zsh-users-deb-archive-keyring.pgp` prints the fingerprint of its primary key, `7E8DE4E00FBAA1849E4C38C6596EEBFC6960D199`.
+Check that its fingerprint is `7E8DE4E00FBAA1849E4C38C6596EEBFC6960D199`:
+
+```bash
+gpg --show-keys /usr/share/keyrings/zsh-users-deb-archive-keyring.pgp
+```
 
 Add the repository:
 
