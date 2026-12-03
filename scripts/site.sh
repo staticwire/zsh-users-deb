@@ -19,7 +19,6 @@ packages_tsv "$work/Packages" >"$work/published.tsv"
 
 for deb in "$debs"/*.deb; do
   check_control "$deb"
-  check_files "$deb"
   pkg=$(dpkg-deb --field "$deb" Package)
   version=$(dpkg-deb --field "$deb" Version)
   name=${pkg}_${version}_all.deb
@@ -27,6 +26,7 @@ for deb in "$debs"/*.deb; do
     echo "site.sh: $deb holds $pkg $version" >&2
     exit 1
   fi
+  check_files "$deb" "$pkg"
   if grep -q "^$pkg"$'\t' "$work/new.tsv"; then
     echo "site.sh: $debs holds more than one $pkg" >&2
     exit 1

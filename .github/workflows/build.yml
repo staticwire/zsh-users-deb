@@ -116,7 +116,7 @@ jobs:
           cmp "$RUNNER_TEMP/one/$deb" "$RUNNER_TEMP/two/$deb"
           . scripts/archive.sh
           check_control "$RUNNER_TEMP/one/$deb"
-          check_files "$RUNNER_TEMP/one/$deb"
+          check_files "$RUNNER_TEMP/one/$deb" "$PACKAGE"
           built=$(dpkg-deb --field "$RUNNER_TEMP/one/$deb" Version)
           if [[ -n "$VERSION" && "$built" != "$VERSION" ]]; then
             echo "::error::$PACKAGE built as $built, and resolve.sh expected $VERSION"

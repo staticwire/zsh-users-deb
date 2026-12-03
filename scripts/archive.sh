@@ -72,15 +72,23 @@ check_control() {
   fi
 }
 
-# check_files <deb>
-# Fails unless <deb> holds only plain files and directories of root under /usr/share, writable by the owner alone.
+# check_files <deb> <package>
+# Fails unless <deb> holds only plain files and directories of root, writable by the owner alone, in /usr/share/<package>/, /usr/share/doc/<package>/, the lintian override of <package> or the paths below.
 check_files() {
-  local numeric names bad
+  local extra='' numeric names bad
+  case $2 in
+    zsh-completions) extra='^[.]/usr/share/zsh/(vendor-completions/(_[^/]+)?)?$' ;;
+    zsh-users-deb-archive-keyring) extra='^[.]/usr/share/keyrings/(zsh-users-deb-archive-keyring[.]pgp)?$' ;;
+  esac
   numeric=$(dpkg-deb --fsys-tarfile "$1" | tar -tv --numeric-owner) || return 1
   names=$(dpkg-deb --fsys-tarfile "$1" | tar -tv) || return 1
   bad=$(
-    awk '!/^[-d]r[-w][-x]r-[-x]r-[-x] 0\/0 +[0-9]+ [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9] [^ ]+$/ ||
-      ($6 != "./" && $6 != "./usr/" && ($6 !~ /^\.\/usr\/share\// || $6 ~ /\/\.\.(\/|$)/))' <<<"$numeric"
+    awk -v pkg="$2" -v extra="$extra" '
+      function under(dir) { return substr($6, 1, length(dir)) == dir }
+      !/^[-d]r[-w][-x]r-[-x]r-[-x] 0\/0 +[0-9]+ [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9] [^ ]+$/ ||
+        $6 ~ /\/\.\.(\/|$)/ ||
+        !($6 ~ /^\.\/(usr\/(share\/(doc\/|lintian\/(overrides\/)?)?)?)?$/ || $6 == "./usr/share/lintian/overrides/" pkg ||
+          under("./usr/share/" pkg "/") || under("./usr/share/doc/" pkg "/") || (extra != "" && $6 ~ extra))' <<<"$numeric"
     awk '$2 != "root/root"' <<<"$names"
   )
   if [[ -z $numeric || -n $bad ]]; then
