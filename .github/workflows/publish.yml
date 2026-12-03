@@ -154,14 +154,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           shopt -s nullglob
-          for deb in "$RUNNER_TEMP"/debs/*.deb; do
-            for type in https://slsa.dev/provenance/v1 https://spdx.dev/Document/v2.3; do
-              gh attestation verify "$deb" --repo "$REPO" --predicate-type "$type" --deny-self-hosted-runners \
-                --signer-workflow "$REPO/.github/workflows/build.yml" --signer-digest "$GITHUB_SHA" \
-                --source-ref refs/heads/main --source-digest "$GITHUB_SHA" >/dev/null
-            done
-            echo "Verified ${deb##*/}"
-          done
+          scripts/attestations.sh "$REPO" "$GITHUB_SHA" "$RUNNER_TEMP"/debs/*.deb
 
       - name: Build the image
         run: docker build --tag zsh-users-deb-build image
@@ -183,6 +176,21 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/site:/site" \
             zsh-users-deb-build /repo/scripts/index.sh /site
+
+      - name: Verify the attestations of the published packages
+        if: steps.assemble.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          kept=()
+          for deb in "$RUNNER_TEMP"/site/pool/*.deb; do
+            if ! cmp -s "$deb" "$RUNNER_TEMP/debs/${deb##*/}"; then
+              kept+=("$deb")
+            fi
+          done
+          scripts/attestations.sh "$REPO" "" "${kept[@]}"
 
       - name: Sign the index
         if: steps.assemble.outputs.publish == 'true'
@@ -313,6 +321,7 @@ jobs:
     environment: apt-signing
     permissions:
       contents: read
+      attestations: read # gh attestation verify reads them
     outputs:
       inrelease: ${{ steps.sign.outputs.inrelease }}
 
@@ -331,6 +340,14 @@ jobs:
           docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" --volume "$PWD:/repo:ro" --volume "$RUNNER_TEMP/site:/site" \
             zsh-users-deb-build /repo/scripts/index.sh /site
+
+      - name: Verify the attestations of the published packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          scripts/attestations.sh "$REPO" "" "$RUNNER_TEMP"/site/pool/*.deb
 
       - name: Sign the index
         id: sign

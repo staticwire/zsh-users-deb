@@ -6,6 +6,8 @@ setup() {
   printf '%s\n' '#!/bin/sh' 'printf 404' >"$BATS_TEST_TMPDIR/bin/curl"
   chmod +x "$BATS_TEST_TMPDIR/bin/curl"
   PATH=$BATS_TEST_TMPDIR/bin:$PATH
+  # shellcheck source=scripts/archive.sh
+  . scripts/archive.sh
 }
 
 # deb <package> <file>
@@ -39,4 +41,25 @@ site() {
   site
   [ "$status" -eq 1 ]
   [[ $output == *"./usr/share/pam-configs/f"* ]]
+}
+
+@test "check_deb accepts a package of a recipe, named after its fields" {
+  deb zsh-antigen usr/share/zsh-antigen/f
+  run check_deb "$BATS_TEST_TMPDIR/debs/zsh-antigen_1_all.deb"
+  [ "$status" -eq 0 ]
+}
+
+@test "check_deb refuses a package without a recipe" {
+  deb zsh-foo usr/share/zsh-foo/f
+  run check_deb "$BATS_TEST_TMPDIR/debs/zsh-foo_1_all.deb"
+  [ "$status" -eq 1 ]
+  [[ $output == *"holds zsh-foo 1"* ]]
+}
+
+@test "check_deb refuses a file name that differs from the fields" {
+  deb zsh-antigen usr/share/zsh-antigen/f
+  mv "$BATS_TEST_TMPDIR/debs/zsh-antigen_1_all.deb" "$BATS_TEST_TMPDIR/debs/zsh-antigen_2_all.deb"
+  run check_deb "$BATS_TEST_TMPDIR/debs/zsh-antigen_2_all.deb"
+  [ "$status" -eq 1 ]
+  [[ $output == *"holds zsh-antigen 1"* ]]
 }

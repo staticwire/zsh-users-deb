@@ -7,6 +7,8 @@ setup() {
   mkdir "$site"
   printf 'Date: test\n' >"$site/Release"
   export ARCHIVE_KEY=$BATS_TEST_TMPDIR/public.asc
+  # shellcheck source=scripts/archive.sh
+  . scripts/archive.sh
 }
 
 teardown() {
@@ -28,6 +30,35 @@ export_public() {
 export_secret_subkey() {
   APT_SIGNING_KEY=$(gpg --batch --armor --export-secret-subkeys "$sub!")
   export APT_SIGNING_KEY
+}
+
+revoke_subkey() {
+  printf 'key 1\nrevkey\ny\n1\n\ny\nsave\n' |
+    gpg --batch --passphrase '' --pinentry-mode loopback --command-fd 0 --status-fd 2 --edit-key "$primary" 2>/dev/null
+}
+
+serve_index() {
+  printf 'Package: p\n' >"$site/Packages"
+  printf 'SHA256:\n %s %s Packages\n' "$(sha256sum "$site/Packages" | cut -d' ' -f1)" "$(wc -c <"$site/Packages")" \
+    >"$site/Release"
+  scripts/sign.sh "$site" >/dev/null
+  mkdir "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/out"
+  cat >"$BATS_TEST_TMPDIR/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+for ((i = 1; i < $#; i++)); do
+  if [[ ${!i} == --output ]]; then
+    j=$((i + 1))
+    out=${!j}
+  fi
+done
+url=${!#}
+cp "$SITE/${url##*/}" "$out" || exit 22
+if [[ " $* " == *" --write-out "* ]]; then
+  printf 200
+fi
+EOF
+  chmod +x "$BATS_TEST_TMPDIR/bin/curl"
+  export SITE=$site PATH=$BATS_TEST_TMPDIR/bin:$PATH
 }
 
 @test "sign.sh signs with the subkey the public key holds" {
@@ -62,8 +93,7 @@ export_secret_subkey() {
 @test "sign.sh refuses a subkey revoked in the public key" {
   make_key a 1y
   export_secret_subkey
-  printf 'key 1\nrevkey\ny\n1\n\ny\nsave\n' |
-    gpg --batch --passphrase '' --pinentry-mode loopback --command-fd 0 --status-fd 2 --edit-key "$primary" 2>/dev/null
+  revoke_subkey
   export_public "$primary"
   run scripts/sign.sh "$site"
   [ "$status" -eq 1 ]
@@ -78,6 +108,29 @@ export_secret_subkey() {
   run scripts/sign.sh "$site"
   [ "$status" -eq 1 ]
   [[ $output == *"update both"* ]]
+}
+
+@test "fetch_index reads an index signed by the subkey" {
+  make_key a 1y
+  export_public "$primary"
+  export_secret_subkey
+  serve_index
+  run fetch_index https://example.invalid "$BATS_TEST_TMPDIR/out"
+  [ "$status" -eq 0 ]
+  cmp "$site/Packages" "$BATS_TEST_TMPDIR/out/Packages"
+}
+
+@test "fetch_index refuses an index signed by a subkey revoked in the public key" {
+  make_key a 1y
+  export_public "$primary"
+  export_secret_subkey
+  serve_index
+  revoke_subkey
+  export_public "$primary"
+  run fetch_index https://example.invalid "$BATS_TEST_TMPDIR/out"
+  [ "$status" -eq 1 ]
+  [[ $output == *"not a good signature"* ]]
+  [ ! -e "$BATS_TEST_TMPDIR/out/Packages" ]
 }
 
 @test "key-expiry.sh passes a signing subkey with a year left" {
