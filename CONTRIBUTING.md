@@ -65,6 +65,7 @@ docker run --rm --volume "$PWD:/repo:ro" --volume "$PWD/build/debs:/debs:ro" "$(
 - Changes to the behavior of a script come with a test: a bats test in `tests/` for what runs without the network, or a check in `scripts/test-install.sh` or `tests/load.zsh` for what only an installed package shows.
 - Each recipe in `packages/<package>/` holds `control`, `install.sh` and an `upstream` or a `native` file, and `tests/recipes.bats` checks them. Recipes with an `upstream` file also hold `README.Debian`.
 - Changes to `packages/<package>/`, `scripts/build-deb.sh`, `scripts/deb.sh`, `scripts/lib.sh` or `scripts/version.sh` publish a new Debian revision of the upstream packages they affect on the next publish run. The keyring package has no revision: a commit to `keys/`, `LICENSE` or its recipe gives it a new version.
+- Each line of the file `withdrawn` names a package and a version, as `zsh-completions 0.36.0+git186.80894da-2`. `resolve.sh` does not build that version, and the next publish run that signs the index drops it from the archive, so the package keeps its other published versions until its upstream has a new commit. Publish with `resign-only` drops it without building anything.
 - GitHub Actions are pinned by commit SHA with the version in a comment, and container images by digest: `scripts/image.sh` refuses an image without one.
 - Commit messages follow Conventional Commits with the package or the area as scope, as `feat(keyring): add archive key and keyring package` or `feat(ci): check upstreams every hour`.
 

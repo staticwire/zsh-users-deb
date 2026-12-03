@@ -25,7 +25,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$site/pool"
 fetch_index "$url" "$work" "$allow_empty"
-packages_tsv "$work/Packages" >"$work/published.tsv"
+packages_tsv "$work/Packages" >"$work/index.tsv"
+drop_withdrawn "$work/index.tsv" >"$work/published.tsv"
 : >"$work/new.tsv"
 
 # refuse <deb>

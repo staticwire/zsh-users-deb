@@ -22,10 +22,15 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 fetch_index "$url" "$work"
-packages_tsv "$work/Packages" >"$work/published.tsv"
+packages_tsv "$work/Packages" >"$work/index.tsv"
+drop_withdrawn "$work/index.tsv" >"$work/published.tsv"
 
 # add <package> <version> <commit> <revision> <reason>
 add() {
+  if withdrawn "$1" "$2"; then
+    echo "hold $1 $2: withdrawn"
+    return 0
+  fi
   echo "build $1 $2: $5"
   jq -cn --arg p "$1" --arg v "$2" --arg c "$3" --argjson r "$4" \
     '{package: $p, version: $v, commit: $c, revision: $r}' >>"$work/entries.jsonl"

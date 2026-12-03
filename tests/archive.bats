@@ -127,6 +127,21 @@ check_built() {
   [[ $output == *"./usr/share/t/f"* ]]
 }
 
+@test "drop_withdrawn removes the versions that withdrawn lists" {
+  withdrawn_list=$BATS_TEST_TMPDIR/withdrawn
+  printf '%s\n' 'p 2' 'q 1 extra' >"$withdrawn_list"
+  printf 'p\t1\tpool/p_1_all.deb\taa\np\t2\tpool/p_2_all.deb\tbb\nq\t1\tpool/q_1_all.deb\tcc\n' >"$BATS_TEST_TMPDIR/index.tsv"
+  drop_withdrawn "$BATS_TEST_TMPDIR/index.tsv" >"$BATS_TEST_TMPDIR/out.tsv" 2>"$BATS_TEST_TMPDIR/err"
+  [ "$(cat "$BATS_TEST_TMPDIR/out.tsv")" = "$(printf 'p\t1\tpool/p_1_all.deb\taa\nq\t1\tpool/q_1_all.deb\tcc')" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/err")" = "withdrawn p 2" ]
+}
+
+@test "drop_withdrawn keeps every line without the file withdrawn" {
+  withdrawn_list=$BATS_TEST_TMPDIR/none
+  printf 'p\t1\tpool/p_1_all.deb\taa\n' >"$BATS_TEST_TMPDIR/index.tsv"
+  [ "$(drop_withdrawn "$BATS_TEST_TMPDIR/index.tsv")" = "$(cat "$BATS_TEST_TMPDIR/index.tsv")" ]
+}
+
 @test "clone tries again after a failed git clone" {
   fake_git 3
   run clone https://example.invalid/repo.git "$BATS_TEST_TMPDIR/repo"
