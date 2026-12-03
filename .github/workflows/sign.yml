@@ -15,6 +15,10 @@ on:
         description: Name of the Pages artifact to upload
         type: string
         required: true
+    secrets:
+      APT_SIGNING_KEY:
+        description: Signing subkey of the archive, a secret of the apt-signing environment
+        required: true
     outputs:
       inrelease:
         description: SHA256 of the signed InRelease
