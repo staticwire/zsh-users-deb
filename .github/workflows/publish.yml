@@ -400,8 +400,8 @@ jobs:
 
   heartbeat:
     name: heartbeat
-    needs: [smoke, resign-deploy]
-    if: ${{ !cancelled() && (needs.smoke.result == 'success' || needs.resign-deploy.result == 'success') }}
+    needs: [age, resolve, build, site, test, deploy, smoke, resign, resign-deploy, failures, keepalive, key]
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || needs.smoke.result == 'success' || needs.resign-deploy.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -410,7 +410,13 @@ jobs:
       - name: Ping healthchecks.io
         env:
           PING_URL: ${{ secrets.HEALTHCHECKS_PING_URL }}
-        run: curl --fail --silent --show-error --retry 3 --max-time 10 --output /dev/null "$PING_URL"
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+        run: |
+          url=$PING_URL
+          if [[ "$FAILED" == true ]]; then
+            url=${PING_URL%/}/fail
+          fi
+          curl --fail --silent --show-error --retry 3 --max-time 10 --output /dev/null "$url"
 
   keepalive:
     name: keepalive
