@@ -30,6 +30,20 @@ check_built() {
   run check_files "$BATS_TEST_TMPDIR/t.deb" "${1:-t}"
 }
 
+tar_built() {
+  printf '2.0\n' >"$BATS_TEST_TMPDIR/debian-binary"
+  tar -C "$root/DEBIAN" -cf "$BATS_TEST_TMPDIR/control.tar" .
+  tar -C "$root" -cf "$BATS_TEST_TMPDIR/data.tar" --exclude ./DEBIAN "$@" .
+  {
+    printf '!<arch>\n'
+    for member in debian-binary control.tar data.tar; do
+      printf '%-16s%-12s%-6s%-6s%-8s%-10s`\n' "$member" 0 0 0 100644 "$(stat -c %s "$BATS_TEST_TMPDIR/$member")"
+      cat "$BATS_TEST_TMPDIR/$member"
+    done
+  } >"$BATS_TEST_TMPDIR/t.deb"
+  run check_files "$BATS_TEST_TMPDIR/t.deb" t
+}
+
 @test "check_files accepts the directories of its package" {
   stage
   mkdir -p "$root/usr/share/doc/t" "$root/usr/share/lintian/overrides"
@@ -125,6 +139,41 @@ check_built() {
   check_built
   [ "$status" -eq 1 ]
   [[ $output == *"./usr/share/t/f"* ]]
+}
+
+@test "check_files refuses a file of another owner" {
+  stage
+  : >"$root/usr/share/t/f"
+  tar_built --owner=t:1000 --group=t:1000
+  [ "$status" -eq 1 ]
+  [[ $output == *"1000/1000"* ]]
+}
+
+@test "check_files refuses a path with .." {
+  stage
+  : >"$root/usr/share/t/f"
+  tar_built --owner=root:0 --group=root:0 --transform 's,^\./usr/share/t/f$,./usr/share/t/../../../etc/f,'
+  [ "$status" -eq 1 ]
+  [[ $output == *"./usr/share/t/../../../etc/f"* ]]
+}
+
+@test "check_control refuses a maintainer script" {
+  stage
+  printf '#!/bin/sh\n' >"$root/DEBIAN/postinst"
+  chmod 755 "$root/DEBIAN/postinst"
+  dpkg-deb --root-owner-group --build "$root" "$BATS_TEST_TMPDIR/t.deb" >/dev/null
+  run check_control "$BATS_TEST_TMPDIR/t.deb"
+  [ "$status" -eq 1 ]
+  [[ $output == *"./postinst"* ]]
+}
+
+@test "packages_tsv refuses a file name outside pool" {
+  sum=$(printf '%064d' 0)
+  printf '%s\n' 'Package: pp' 'Version: 1' 'Filename: pool/pp_1_all.deb' "SHA256: $sum" '' \
+    'Package: pp' 'Version: 2' 'Filename: pool/../pp_2_all.deb' "SHA256: $sum" >"$BATS_TEST_TMPDIR/Packages"
+  run packages_tsv "$BATS_TEST_TMPDIR/Packages"
+  [ "$status" -eq 1 ]
+  [[ $output == *"malformed entry 2"* ]]
 }
 
 @test "drop_withdrawn removes the versions that withdrawn lists" {

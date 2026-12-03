@@ -65,7 +65,7 @@ sha() {
   commit 2026-01-15T12:00:00+0000
   git -C "$repo" tag 1.0
   mkdir "$BATS_TEST_TMPDIR/bin"
-  printf '%s\n' '#!/usr/bin/env bash' "exec $(command -v git) \"\${@/#--short=7/--short=9}\"" >"$BATS_TEST_TMPDIR/bin/git"
+  printf '%s\n' '#!/usr/bin/env bash' "exec $(command -v git) \"\${@/#--short*/--short=9}\"" >"$BATS_TEST_TMPDIR/bin/git"
   chmod +x "$BATS_TEST_TMPDIR/bin/git"
   PATH=$BATS_TEST_TMPDIR/bin:$PATH run scripts/version.sh "$repo" 1
   [ "$output" = "1.0+git0.$(sha)-1" ]
