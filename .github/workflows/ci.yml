@@ -89,7 +89,7 @@ jobs:
         run: |
           image=$(scripts/image.sh image/Dockerfile)
           docker run --rm --env DEBIAN_FRONTEND=noninteractive --volume "$PWD:/repo:ro" --workdir /repo "$image" bash -c \
-            'apt-get update -qq && apt-get install -qq -y --no-install-recommends bats git gpg gpg-agent gpgv >/dev/null && bats tests'
+            'apt-get update -qq && apt-get install -qq -y --no-install-recommends bats git gpg gpg-agent gpgv jq >/dev/null && bats tests'
 
   build:
     uses: ./.github/workflows/build.yml # zizmor: ignore[self-repository] the build of this commit is the one to test
