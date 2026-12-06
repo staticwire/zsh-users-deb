@@ -70,6 +70,22 @@ check() {
   [[ $output == *"in the future"* ]]
 }
 
+@test "check-site.sh refuses a Release dated more than an hour ago" {
+  release $((now - 7200)) $((now - 7200 + 1209600))
+  check
+  [ "$status" -eq 1 ]
+  [[ $output == *"more than an hour ago"* ]]
+}
+
+@test "check-site.sh refuses a version that withdrawn lists" {
+  release $((now - 60)) $((now - 60 + 1209600))
+  printf '%s\n' 'zsh-antigen 2' 'zsh-antigen 1' >"$BATS_TEST_TMPDIR/withdrawn"
+  export WITHDRAWN=$BATS_TEST_TMPDIR/withdrawn
+  check
+  [ "$status" -eq 1 ]
+  [[ $output == *"pool/zsh-antigen_1_all.deb, which withdrawn names"* ]]
+}
+
 @test "check-site.sh refuses a Valid-Until past the ValidTime of apt-ftparchive.conf" {
   release $((now - 60)) $((now - 60 + 2 * 1209600))
   check

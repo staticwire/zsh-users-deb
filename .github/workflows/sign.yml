@@ -23,6 +23,9 @@ on:
       inrelease:
         description: SHA256 of the signed InRelease
         value: ${{ jobs.sign.outputs.inrelease }}
+      artifact:
+        description: SHA256 of artifact.tar in the uploaded Pages artifact
+        value: ${{ jobs.sign.outputs.artifact }}
 
 permissions: {}
 
@@ -41,6 +44,7 @@ jobs:
       attestations: read # gh attestation verify reads them
     outputs:
       inrelease: ${{ steps.sign.outputs.inrelease }}
+      artifact: ${{ steps.artifact.outputs.sha256 }}
 
     steps:
       - name: Check that main is at this commit
@@ -89,3 +93,7 @@ jobs:
         with:
           name: ${{ inputs.pages }}
           path: ${{ runner.temp }}/site/
+
+      - name: Hash the Pages artifact
+        id: artifact
+        run: echo "sha256=$(sha256sum "$RUNNER_TEMP/artifact.tar" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"

@@ -67,7 +67,8 @@ EOF
   export_secret_subkey
   run scripts/sign.sh "$site"
   [ "$status" -eq 0 ]
-  grep -q '^-----BEGIN PGP SIGNED MESSAGE-----' "$site/InRelease"
+  gpg --batch --dearmor --output "$BATS_TEST_TMPDIR/public.pgp" "$ARCHIVE_KEY"
+  gpgv --status-fd 1 --keyring "$BATS_TEST_TMPDIR/public.pgp" "$site/InRelease" | grep -q "^\[GNUPG:\] VALIDSIG $sub "
 }
 
 @test "sign.sh refuses the secret primary key" {

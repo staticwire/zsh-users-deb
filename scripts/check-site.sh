@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Usage: check-site.sh <tar> <site>
-# Unpacks the archive in <tar> into the new directory <site> and checks that Release covers Packages and Packages.gz, that Packages covers each file of pool/, and that the key file is the one in keys/.
+# Unpacks the archive in <tar> into the new directory <site> and checks that Release covers Packages and Packages.gz, that Packages covers each file of pool/ and no version that withdrawn lists, and that the key file is the one in keys/.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 tar=$1 site=$2
+withdrawn=${WITHDRAWN:-$root/withdrawn}
 
 fail() {
   echo "check-site.sh: $*" >&2
@@ -52,8 +53,12 @@ date=$(awk '/^Date:/ { print substr($0, 7) }' "$site/Release")
 until=$(awk '/^Valid-Until:/ { print substr($0, 14) }' "$site/Release")
 date_s=$(seconds "$date") || fail "Release has the Date $date"
 until_s=$(seconds "$until") || fail "Release has the Valid-Until $until"
-if ((date_s > $(date +%s))); then
+now=$(date +%s)
+if ((date_s > now)); then
   fail "Release is dated $date, in the future"
+fi
+if ((date_s < now - 3600)); then
+  fail "Release is dated $date, more than an hour ago"
 fi
 if ((until_s - date_s != valid)); then
   fail "Release is valid until $until, not $valid seconds after its Date"
@@ -100,9 +105,16 @@ entries=$(awk 'BEGIN { RS = ""; FS = "\n" }
 if [[ -z $entries ]]; then
   fail "Packages lists no package"
 fi
+listed=""
+if [[ -f $withdrawn ]]; then
+  listed=$(awk 'NF == 2 { print "pool/" $1 "_" $2 "_all.deb" }' "$withdrawn")
+fi
 while IFS=$'\t' read -r pkg file size sha256 sha512; do
   if [[ ! -d $root/packages/$pkg ]]; then
     fail "Packages lists $pkg, which has no recipe"
+  fi
+  if grep -qxF -- "$file" <<<"$listed"; then
+    fail "Packages lists $file, which withdrawn names"
   fi
   if [[ ! -f $site/$file || $(stat -c %s "$site/$file") != "$size" ]] ||
     ! sha256sum --check --status <<<"$sha256  $site/$file" || ! sha512sum --check --status <<<"$sha512  $site/$file"; then
