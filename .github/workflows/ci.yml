@@ -189,6 +189,7 @@ jobs:
           tar -C "$RUNNER_TEMP/site" -cf "$RUNNER_TEMP/site.tar" .
           scripts/check-site.sh "$RUNNER_TEMP/site.tar" "$RUNNER_TEMP/checked"
           APT_SIGNING_KEY=$(<"$RUNNER_TEMP/subkey.asc") scripts/sign.sh "$RUNNER_TEMP/site"
+          scripts/listing.sh "$RUNNER_TEMP/site"
 
       - name: Install from the archive
         run: |
