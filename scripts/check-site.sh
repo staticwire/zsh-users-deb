@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: check-site.sh <tar> <site>
-# Unpacks the archive in <tar> into the new directory <site> and checks that Release covers Packages and Packages.gz, that Packages covers each file of pool/ and no version that withdrawn lists, and that the key file is the one in keys/.
+# Unpacks the archive in <tar> into the new directory <site> and checks that Release covers Packages and Packages.gz, that by-hash/ holds both under their hashes and no file under another name, that Packages covers each file of pool/ and no version that withdrawn lists, and that the key file is the one in keys/.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,8 +17,9 @@ seconds() {
   s=$(date -u -d "$1" +%s) && [[ $(LC_ALL=C date -u -d "@$s" '+%a, %d %b %Y %H:%M:%S +0000') == "$1" ]] && echo "$s"
 }
 
-bad=$(tar -tvf "$tar" | awk 'NF != 6 || !(($1 ~ /^d/ && ($6 == "./" || $6 == "./pool/")) ||
-  ($1 ~ /^-/ && $6 ~ /^\.\/(Packages|Packages\.gz|Release|zsh-users-deb-archive-keyring\.pgp|pool\/[A-Za-z0-9.+~_-]+\.deb)$/))')
+bad=$(tar -tvf "$tar" | awk 'NF != 6 || !(($1 ~ /^d/ && $6 ~ /^\.\/((pool|by-hash|by-hash\/SHA256|by-hash\/SHA512)\/)?$/) ||
+  ($1 ~ /^-/ && $6 ~ /^\.\/(Packages|Packages\.gz|Release|zsh-users-deb-archive-keyring\.pgp|pool\/[A-Za-z0-9.+~_-]+\.deb)$/) ||
+  ($1 ~ /^-/ && $6 ~ /^\.\/by-hash\/(SHA256\/[0-9a-f]{64}|SHA512\/[0-9a-f]{128})$/))')
 if [[ -n $bad ]]; then
   fail "$tar holds ${bad//$'\n'/; }"
 fi
@@ -76,6 +77,18 @@ fi
 if ! gzip -dc "$site/Packages.gz" | cmp -s - "$site/Packages"; then
   fail "Packages.gz does not unpack to Packages"
 fi
+for type in SHA256 SHA512; do
+  for file in Packages Packages.gz; do
+    if ! cmp -s "$site/$file" "$site/by-hash/$type/$("${type,,}sum" <"$site/$file" | cut -d' ' -f1)"; then
+      fail "by-hash/$type holds no copy of $file"
+    fi
+  done
+  for file in "$site/by-hash/$type"/*; do
+    if [[ $("${type,,}sum" <"$file" | cut -d' ' -f1) != "${file##*/}" ]]; then
+      fail "by-hash/$type/${file##*/} is not named by its $type"
+    fi
+  done
+done
 
 entries=$(awk 'BEGIN { RS = ""; FS = "\n" }
   {
