@@ -38,9 +38,15 @@ revoke_subkey() {
 }
 
 serve_index() {
+  local file
   printf '%s\n' "${@:-Package: p}" >"$site/Packages"
-  printf 'SHA256:\n %s %s Packages\n' "$(sha256sum "$site/Packages" | cut -d' ' -f1)" "$(wc -c <"$site/Packages")" \
-    >"$site/Release"
+  gzip -9nk "$site/Packages"
+  {
+    echo 'SHA256:'
+    for file in Packages Packages.gz; do
+      echo " $(sha256sum <"$site/$file" | cut -d' ' -f1) $(wc -c <"$site/$file") $file"
+    done
+  } >"$site/Release"
   scripts/sign.sh "$site" >/dev/null
   mkdir "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/out"
   cat >"$BATS_TEST_TMPDIR/bin/curl" <<'EOF'
@@ -150,6 +156,27 @@ EOF
   run scripts/site.sh https://example.invalid "$BATS_TEST_TMPDIR/debs" "$BATS_TEST_TMPDIR/out"
   [ "$status" -eq 1 ]
   [[ $output == *"does not sort above the published 2"* ]]
+}
+
+@test "site.sh keeps the published Packages and Packages.gz under by-hash" {
+  command -v dpkg-deb >/dev/null || skip "dpkg-deb is not installed"
+  make_key a 1y
+  export_public "$primary"
+  export_secret_subkey
+  # shellcheck source=scripts/deb.sh
+  . scripts/deb.sh
+  root=$BATS_TEST_TMPDIR/root
+  mkdir -p "$root/DEBIAN" "$root/usr/share/doc/zsh-autosuggestions" "$BATS_TEST_TMPDIR/debs"
+  SOURCE_DATE_EPOCH=0 assemble_deb "$root" packages/zsh-autosuggestions/control 1 \
+    "$site/zsh-autosuggestions_1_all.deb" >/dev/null
+  serve_index 'Package: zsh-autosuggestions' 'Version: 1' 'Filename: pool/zsh-autosuggestions_1_all.deb' \
+    "SHA256: $(sha256sum <"$site/zsh-autosuggestions_1_all.deb" | cut -d' ' -f1)"
+  run scripts/site.sh https://example.invalid "$BATS_TEST_TMPDIR/debs" "$BATS_TEST_TMPDIR/new"
+  [ "$status" -eq 0 ]
+  for file in Packages Packages.gz; do
+    cmp "$site/$file" "$BATS_TEST_TMPDIR/new/by-hash/SHA256/$(sha256sum <"$site/$file" | cut -d' ' -f1)"
+    cmp "$site/$file" "$BATS_TEST_TMPDIR/new/by-hash/SHA512/$(sha512sum <"$site/$file" | cut -d' ' -f1)"
+  done
 }
 
 @test "key-expiry.sh passes a signing subkey with a year left" {

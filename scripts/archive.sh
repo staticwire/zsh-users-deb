@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Helpers that read the published archive: InRelease checked with the key in
+# Helpers for the published archive: InRelease checked with the key in
 # keys/, every other file by its SHA256 in InRelease or Packages.
 
 archive_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -50,6 +50,16 @@ fetch_file() {
     echo "archive.sh: $1 does not match its SHA256 in the signed index" >&2
     return 1
   fi
+}
+
+# by_hash <file> <dir>
+# Copies <file> into <dir>/by-hash/SHA256 and <dir>/by-hash/SHA512, named by its hashes.
+by_hash() {
+  local type
+  for type in SHA256 SHA512; do
+    mkdir -p "$2/by-hash/$type"
+    cp "$1" "$2/by-hash/$type/$("${type,,}sum" <"$1" | cut -d' ' -f1)"
+  done
 }
 
 # packages_tsv <Packages>

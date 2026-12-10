@@ -30,7 +30,7 @@ zizmor --offline --pedantic .
 The bats tests, in the trixie image, which has `dpkg` for the tests of version order:
 
 ```sh
-docker run --rm --env DEBIAN_FRONTEND=noninteractive --volume "$PWD:/repo:ro" --workdir /repo "$(scripts/image.sh image/Dockerfile)" bash -c 'apt-get update -qq && apt-get install -qq -y --no-install-recommends bats git jq >/dev/null && bats tests'
+docker run --rm --env DEBIAN_FRONTEND=noninteractive --volume "$PWD:/repo:ro" --workdir /repo "$(scripts/image.sh image/Dockerfile)" bash -c 'apt-get update -qq && apt-get install -qq -y --no-install-recommends apt-utils bats git gpg gpg-agent gpgv jq >/dev/null && bats tests'
 ```
 
 The build of a package clones its upstream with `scripts/fetch.sh` and runs `scripts/build.sh`, which builds in the image without network access:

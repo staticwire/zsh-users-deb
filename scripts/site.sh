@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: site.sh <url> <debs> <site> [--allow-empty] [--skipped <file>]
-# Fills <site>/pool with the new .deb files in <debs> and the newest published versions, three per package.
+# Fills <site>/pool with the new .deb files in <debs> and the newest published versions, three per package,
+# and <site>/by-hash with the published Packages and Packages.gz.
 set -euo pipefail
 shopt -s nullglob
 
@@ -25,6 +26,12 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$site/pool"
 fetch_index "$url" "$work" "$allow_empty"
+if [[ -f $work/Release ]]; then
+  sum=$(awk '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == "Packages.gz" { print $1 }' "$work/Release")
+  fetch_file "$url/Packages.gz" "$sum" "$work/Packages.gz"
+  by_hash "$work/Packages" "$site"
+  by_hash "$work/Packages.gz" "$site"
+fi
 packages_tsv "$work/Packages" >"$work/index.tsv"
 drop_withdrawn "$work/index.tsv" >"$work/published.tsv"
 : >"$work/new.tsv"

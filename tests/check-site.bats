@@ -12,6 +12,10 @@ setup() {
     "Size: $(stat -c %s "$deb")" "SHA256: $(sha256sum <"$deb" | cut -d' ' -f1)" \
     "SHA512: $(sha512sum <"$deb" | cut -d' ' -f1)" >"$site/Packages"
   gzip -9nk "$site/Packages"
+  # shellcheck source=scripts/archive.sh
+  . scripts/archive.sh
+  by_hash "$site/Packages" "$site"
+  by_hash "$site/Packages.gz" "$site"
   now=$(date +%s)
 }
 
@@ -19,6 +23,7 @@ setup() {
 release() {
   local sum file day='+%a, %d %b %Y %H:%M:%S +0000'
   {
+    echo 'Acquire-By-Hash: yes'
     echo "Date: $(LC_ALL=C date -u -d "@$1" "$day")"
     echo 'Description: Unofficial Debian packages of zsh-users projects'
     echo 'Label: zsh-users-deb'
@@ -99,6 +104,30 @@ check() {
   check
   [ "$status" -eq 1 ]
   [[ $output == *"does not unpack to Packages"* ]]
+}
+
+@test "check-site.sh accepts an earlier Packages under by-hash" {
+  printf 'Package: zsh-antigen\n' >"$BATS_TEST_TMPDIR/Packages"
+  by_hash "$BATS_TEST_TMPDIR/Packages" "$site"
+  release $((now - 60)) $((now - 60 + 1209600))
+  check
+  [ "$status" -eq 0 ]
+}
+
+@test "check-site.sh refuses a by-hash without Packages.gz" {
+  rm "$site/by-hash/SHA512/$(sha512sum <"$site/Packages.gz" | cut -d' ' -f1)"
+  release $((now - 60)) $((now - 60 + 1209600))
+  check
+  [ "$status" -eq 1 ]
+  [[ $output == *"by-hash/SHA512 holds no copy of Packages.gz"* ]]
+}
+
+@test "check-site.sh refuses a file in by-hash that its hash does not name" {
+  printf 'x\n' >"$site/by-hash/SHA256/$(printf '%064d' 0)"
+  release $((now - 60)) $((now - 60 + 1209600))
+  check
+  [ "$status" -eq 1 ]
+  [[ $output == *"by-hash/SHA256/$(printf '%064d' 0) is not named by its SHA256"* ]]
 }
 
 @test "check-site.sh refuses a package that differs from its entry in Packages" {
