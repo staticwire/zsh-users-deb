@@ -19,7 +19,7 @@ mapfile -t files < <(apt-get indextargets --format '$(IDENTIFIER) $(RELEASE) $(A
   awk '$1 == "Contents-deb" { print $2 " " $3 " " $4 }')
 for release in "${releases[@]}"; do
   for arch in all amd64; do
-    if ! printf '%s\n' "${files[@]}" | grep -q "^$release $arch "; then
+    if ! grep -q "^$release $arch " < <(printf '%s\n' "${files[@]}"); then
       echo "conflicts.sh: no Contents-$arch of $release from apt" >&2
       exit 1
     fi
