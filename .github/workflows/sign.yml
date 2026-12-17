@@ -79,7 +79,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           shopt -s nullglob
-          scripts/attestations.sh "$REPO" "" "$RUNNER_TEMP"/site/pool/*.deb
+          scripts/attestations.sh --times "$RUNNER_TEMP/built.tsv" "$REPO" "" "$RUNNER_TEMP"/site/pool/*.deb
 
       - name: Sign the index
         id: sign
@@ -90,7 +90,7 @@ jobs:
           echo "inrelease=$(sha256sum "$RUNNER_TEMP/site/InRelease" | cut -d' ' -f1)" >>"$GITHUB_OUTPUT"
 
       - name: List each directory in index.html
-        run: scripts/listing.sh "$RUNNER_TEMP/site"
+        run: scripts/listing.sh "$RUNNER_TEMP/site" "$RUNNER_TEMP/built.tsv"
 
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
