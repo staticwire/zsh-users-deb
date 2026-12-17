@@ -1,9 +1,21 @@
 #!/usr/bin/env bash
-# Usage: listing.sh <site>
+# Usage: listing.sh <site> [<times>], <times> as attestations.sh --times writes it
 # Writes index.html into every directory of <site>, a table of its subdirectories and files.
 set -euo pipefail
 
-site=${1%/}
+site=${1%/} times=${2:-}
+declare -A built=()
+if [[ -n $times ]]; then
+  while IFS=$'\t' read -r name epoch; do
+    built[$name]=$epoch
+  done <"$times"
+fi
+stamp=$(sed -n 's/^Date: //p' "$site/Release")
+if [[ -z $stamp ]]; then
+  echo "listing.sh: $site/Release has no Date" >&2
+  exit 1
+fi
+indexed=$(date -u -d "$stamp" '+%F %H:%M')
 
 page_head() {
   cat <<EOF
@@ -31,8 +43,31 @@ tr:hover td { background: #2d2d2d; }
 <body>
 <h1>Index of /zsh-users-deb/$1</h1>
 <table>
-<tr><th>Name</th><th>Size</th></tr>
+<tr><th>Name</th><th>Modified (UTC)</th><th>Size</th></tr>
 EOF
+}
+
+modified() {
+  if [[ $1 != *.deb ]]; then
+    echo "$indexed"
+    return
+  fi
+  if [[ -n $times ]]; then
+    local name=${1##*/}
+    if [[ ! ${built[$name]:-} =~ ^[0-9]+$ ]]; then
+      echo "listing.sh: $times has no build time for $name" >&2
+      exit 1
+    fi
+    date -u -d "@${built[$name]}" '+%F %H:%M'
+    return
+  fi
+  local head=''
+  IFS= read -r -N 36 head <"$1" || true
+  if [[ ${head:0:8} != $'!<arch>\n' || ! ${head:24:12} =~ ^([0-9]+)\ *$ ]]; then
+    echo "listing.sh: cannot read the date of $1" >&2
+    exit 1
+  fi
+  date -u -d "@${BASH_REMATCH[1]}" '+%F %H:%M'
 }
 
 row() {
@@ -40,7 +75,11 @@ row() {
     echo "listing.sh: refusing the name $1" >&2
     exit 1
   fi
-  printf '<tr><td><a href="%s%s">%s%s</a></td><td>%s</td></tr>\n' "$1" "$2" "$1" "$2" "$3"
+  local date=-
+  if [[ -n $3 ]]; then
+    date=$(modified "$3")
+  fi
+  printf '<tr><td><a href="%s%s">%s%s</a></td><td>%s</td><td>%s</td></tr>\n' "$1" "$2" "$1" "$2" "$date" "$4"
 }
 
 while IFS= read -r -d '' dir; do
@@ -50,15 +89,15 @@ while IFS= read -r -d '' dir; do
   {
     page_head "$path"
     if [[ -n $path ]]; then
-      row .. / -
+      row .. / '' -
     fi
     find "$dir" -mindepth 1 -maxdepth 1 -type d -printf '%f\0' | LC_ALL=C sort -z |
       while IFS= read -r -d '' name; do
-        row "$name" / -
+        row "$name" / '' -
       done
     find "$dir" -mindepth 1 -maxdepth 1 -type f ! -name index.html -printf '%s/%f\0' | LC_ALL=C sort -z -t/ -k2 |
       while IFS= read -r -d '' entry; do
-        row "${entry#*/}" '' "$(LC_ALL=C numfmt --to=iec "${entry%%/*}")"
+        row "${entry#*/}" '' "$dir/${entry#*/}" "$(LC_ALL=C numfmt --to=iec "${entry%%/*}")"
       done
     printf '</table>\n</body>\n</html>\n'
   } >"$dir/index.html"
