@@ -1,0 +1,59 @@
+name: Auto-merge
+
+on:
+  schedule:
+    - cron: "7 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: automerge
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  dependabot:
+    name: dependabot
+    if: github.repository == 'staticwire/zsh-users-deb'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: release
+      deployment: false
+    permissions: {}
+    steps:
+      - name: Create the token of the App
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-workflows: write
+
+      - name: Turn on auto-merge for Dependabot
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mapfile -t prs < <(gh pr list -R "$REPO" --author app/dependabot --state open \
+            --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest == null) | .number')
+          for pr in "${prs[@]}"; do
+            gh pr merge "$pr" -R "$REPO" --auto --squash
+          done
+
+      - name: Update the Dependabot branches that are behind
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mapfile -t prs < <(gh pr list -R "$REPO" --author app/dependabot --state open \
+            --json number,baseRefName,headRefOid,mergeable \
+            --jq '.[] | select(.mergeable != "CONFLICTING") | "\(.number) \(.baseRefName) \(.headRefOid)"')
+          for entry in "${prs[@]}"; do
+            read -r number base head <<<"$entry"
+            if (($(gh api "repos/$REPO/compare/$base...$head" --jq .behind_by) > 0)); then
+              gh pr update-branch "$number" -R "$REPO"
+            fi
+          done

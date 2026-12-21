@@ -477,7 +477,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          for workflow in publish.yml codeql.yml; do
+          for workflow in publish.yml codeql.yml automerge.yml; do
             gh api --method PUT "repos/$REPO/actions/workflows/$workflow/enable"
           done
 
