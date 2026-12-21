@@ -466,7 +466,8 @@ jobs:
 
   dependabot:
     name: dependabot
-    if: github.repository == 'staticwire/zsh-users-deb'
+    needs: [smoke, resign-deploy]
+    if: ${{ !cancelled() && github.repository == 'staticwire/zsh-users-deb' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment:
@@ -485,6 +486,17 @@ jobs:
           permission-pull-requests: write
           permission-workflows: write
 
+      - name: Update the Dependabot branches that are behind
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          mapfile -t prs < <(gh pr list -R "$REPO" --author app/dependabot --state open \
+            --json number,mergeStateStatus --jq '.[] | select(.mergeStateStatus == "BEHIND") | .number')
+          for pr in "${prs[@]}"; do
+            gh pr update-branch "$pr" -R "$REPO"
+          done
+
       - name: Turn on auto-merge for Dependabot
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
@@ -494,21 +506,6 @@ jobs:
             --json number,autoMergeRequest --jq '.[] | select(.autoMergeRequest == null) | .number')
           for pr in "${prs[@]}"; do
             gh pr merge "$pr" -R "$REPO" --auto --squash
-          done
-
-      - name: Update the Dependabot branches that are behind
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          mapfile -t prs < <(gh pr list -R "$REPO" --author app/dependabot --state open \
-            --json number,baseRefName,headRefOid,mergeable \
-            --jq '.[] | select(.mergeable != "CONFLICTING") | "\(.number) \(.baseRefName) \(.headRefOid)"')
-          for entry in "${prs[@]}"; do
-            read -r number base head <<<"$entry"
-            if (($(gh api "repos/$REPO/compare/$base...$head" --jq .behind_by) > 0)); then
-              gh pr update-branch "$number" -R "$REPO"
-            fi
           done
 
   keepalive:
